@@ -1,0 +1,5 @@
+// scripts/characters.txt: the characters on the Players screen, in order.
+// One name per line: a directory under models/players. Without this file
+// the menu lists every character on disk, stock test models included.
+mycharacter
+myothercharacter

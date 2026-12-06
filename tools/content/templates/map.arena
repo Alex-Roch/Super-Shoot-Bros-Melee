@@ -1,0 +1,13 @@
+// scripts/<map>.arena: registers a map with the Stage screen.
+//
+// map       the .bsp name under maps/, without extension
+// longname  shown above the stage grid (upper-cased)
+// type      the modes it is offered for: ffa, team, or both
+// bots      optional: names from scripts/bots.txt that suit the map
+//
+// The Stage screen shows levelshots/<map> (tools/content/levelshot.sh).
+{
+map "mymap"
+longname "My Map"
+type "ffa team"
+}

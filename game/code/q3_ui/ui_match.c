@@ -119,10 +119,70 @@ padAction_t UI_PadAction( int key, int *seat ) {
 
 /*
 =================
+UI_LoadRoster
+
+scripts/characters.txt, when present, lists the selectable characters in
+order, one model name per line ("//" comments allowed). Only those are
+offered, so stock models still on disk for testing stay out of the menus.
+Returns qfalse when there is no roster or none of its names exist.
+=================
+*/
+#define UI_ROSTER_FILE	"scripts/characters.txt"
+
+static qboolean UI_LoadRoster( void ) {
+	char			text[2048];
+	char			*p, *token;
+	fileHandle_t	f, model;
+	int				len;
+
+	len = trap_FS_FOpenFile( UI_ROSTER_FILE, &f, FS_READ );
+	if ( len <= 0 ) {
+		if ( f ) {
+			trap_FS_FCloseFile( f );
+		}
+		return qfalse;
+	}
+	if ( len >= sizeof( text ) ) {
+		Com_Printf( S_COLOR_YELLOW "%s is longer than %d bytes; the rest is ignored\n", UI_ROSTER_FILE, (int)sizeof( text ) - 1 );
+		len = sizeof( text ) - 1;
+	}
+	trap_FS_Read( text, len, f );
+	text[len] = '\0';
+	trap_FS_FCloseFile( f );
+
+	p = text;
+	while ( uiNumCharacters < UI_MAX_CHARACTERS ) {
+		token = COM_ParseExt( &p, qtrue );
+		if ( !token[0] ) {
+			break;
+		}
+		if ( strlen( token ) >= sizeof( uiCharacterNames[0] ) ) {
+			continue;
+		}
+		if ( trap_FS_FOpenFile( va( "models/players/%s/lower.md3", token ), &model, FS_READ ) <= 0 ) {
+			Com_Printf( S_COLOR_YELLOW "%s: no character \"%s\"\n", UI_ROSTER_FILE, token );
+			if ( model ) {
+				trap_FS_FCloseFile( model );
+			}
+			continue;
+		}
+		trap_FS_FCloseFile( model );
+
+		Q_strncpyz( uiCharacterNames[uiNumCharacters], token, sizeof( uiCharacterNames[0] ) );
+		uiCharacterIcons[uiNumCharacters] = 0;
+		uiCharacterIconTried[uiNumCharacters] = qfalse;
+		uiNumCharacters++;
+	}
+
+	return ( uiNumCharacters > 0 );
+}
+
+/*
+=================
 UI_LoadCharacters
 
-A character is a directory under models/players with an icon_default
-image, the same list ui_playermodel.c used to build.
+The roster when there is one (UI_LoadRoster); otherwise every directory
+under models/players with an icon_default image.
 =================
 */
 static void UI_LoadCharacters( void ) {
@@ -139,6 +199,10 @@ static void UI_LoadCharacters( void ) {
 	}
 	uiCharactersLoaded = qtrue;
 	uiNumCharacters = 0;
+
+	if ( UI_LoadRoster() ) {
+		return;
+	}
 
 	numdirs = trap_FS_GetFileList( "models/players", "/", dirlist, sizeof( dirlist ) );
 	for ( i = 0, dir = dirlist; i < numdirs && uiNumCharacters < UI_MAX_CHARACTERS; i++, dir += dirlen + 1 ) {
@@ -312,36 +376,74 @@ void UI_MatchSave( void ) {
 
 /*
 =================
+UI_AddMatchBot
+=================
+*/
+static void UI_AddMatchBot( char *cmd, int size, const char *name, char added[UI_MAX_BOTS][MAX_QPATH], int *count ) {
+	int i;
+
+	if ( !*name || *count >= uiMatch.bots || *count >= UI_MAX_BOTS ) {
+		return;
+	}
+	for ( i = 0; i < *count; i++ ) {
+		if ( !Q_stricmp( added[i], name ) ) {
+			return;
+		}
+	}
+
+	Q_strncpyz( added[*count], name, MAX_QPATH );
+	(*count)++;
+	Q_strcat( cmd, size, va( "addbot \"%s\" %i\n", name, uiMatch.botSkill ) );
+}
+
+/*
+=================
 UI_AddMatchBots
 
-Appends addbot commands to cmd, picking bots from the bot list starting at
-a random entry.
+Appends addbot commands to cmd: first the bots the arena lists in its
+"bots" key, in order, then others from the bot list starting at a random
+entry. Each bot is added once.
 =================
 */
 static void UI_AddMatchBots( char *cmd, int size ) {
+	char		added[UI_MAX_BOTS][MAX_QPATH];
+	char		list[MAX_INFO_VALUE];
 	const char	*info;
-	const char	*name;
-	int			numBots, start, i, added;
+	char		*bot, *p, *token;
+	int			numBots, start, i, count;
 
-	numBots = UI_GetNumBots();
-	if ( numBots <= 0 || uiMatch.bots <= 0 ) {
+	if ( uiMatch.bots <= 0 ) {
 		return;
 	}
+	count = 0;
 
+	info = UI_GetArenaInfoByMap( uiMatch.map );
+	if ( info ) {
+		Q_strncpyz( list, Info_ValueForKey( info, "bots" ), sizeof( list ) );
+		p = list;
+		while ( count < uiMatch.bots ) {
+			token = COM_Parse( &p );
+			if ( !token[0] ) {
+				break;
+			}
+			bot = UI_GetBotInfoByName( token );
+			if ( bot ) {
+				UI_AddMatchBot( cmd, size, Info_ValueForKey( bot, "name" ), added, &count );
+			}
+		}
+	}
+
+	numBots = UI_GetNumBots();
+	if ( numBots <= 0 ) {
+		return;
+	}
 	srand( trap_Milliseconds() );
 	start = rand() % numBots;
-
-	for ( i = 0, added = 0; i < numBots && added < uiMatch.bots; i++ ) {
-		info = UI_GetBotInfoByNumber( ( start + i ) % numBots );
-		if ( !info ) {
-			continue;
+	for ( i = 0; i < numBots && count < uiMatch.bots; i++ ) {
+		bot = UI_GetBotInfoByNumber( ( start + i ) % numBots );
+		if ( bot ) {
+			UI_AddMatchBot( cmd, size, Info_ValueForKey( bot, "name" ), added, &count );
 		}
-		name = Info_ValueForKey( info, "name" );
-		if ( !*name ) {
-			continue;
-		}
-		Q_strcat( cmd, size, va( "addbot \"%s\" %i\n", name, uiMatch.botSkill ) );
-		added++;
 	}
 }
 

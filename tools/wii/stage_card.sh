@@ -30,6 +30,7 @@
 #   <card>/newgame/baseq3/pak*.pk3                 (copied)
 #   <card>/newgame/baseq3/vm/mint-cgame.qvm, mint-game.qvm
 #   <card>/newgame/baseq3/wii.cfg
+#   <card>/newgame/baseq3/zz-newgame-content.pk3   (from make content, if built)
 #   <card>/newgame/baseq3/<spearmint-patch-data/baseq3 contents>
 #   <card>/newgame/baseq3/<spearmint-patch-data/fallback-data contents>
 #   <card>/newgame/fonts/*.ttf
@@ -140,7 +141,7 @@ cat > "$APP/meta.xml" <<EOF
   <version>0.1 ($( [ $DEBUG = 1 ] && echo debug || echo release ))</version>
   <release_date>$(date +%Y%m%d)000000</release_date>
   <short_description>4-player splitscreen arena FPS (GameCube pads)</short_description>
-  <long_description>Spearmint engine with a native GX renderer. Plug in up to four GameCube controllers; press START on an extra pad to drop in. Data lives in /$GAMEDIR on this card.</long_description>
+  <long_description>Spearmint engine with a native GX renderer. Plug in up to four GameCube controllers; each pad joins with START on the Players screen. Data lives in /$GAMEDIR on this card.</long_description>
   <ahb_access/>
 </app>
 EOF
@@ -154,6 +155,17 @@ cp -v "$QVMDIR"/mint-cgame.qvm "$QVMDIR"/mint-game.qvm "$DATA/$GAME/vm/"
 
 echo "copying config"
 cp -v "$REPO/data/wii.cfg" "$DATA/$GAME/wii.cfg"
+
+# the game's own maps, characters and art (docs/CONTENT.md); "zz" sorts it
+# after the stock paks so its files win
+CONTENT_PK3=$REPO/build/content/zz-newgame-content.pk3
+if [ -f "$CONTENT_PK3" ]; then
+	echo "copying content"
+	cp -v "$CONTENT_PK3" "$DATA/$GAME/"
+else
+	rm -f "$DATA/$GAME/zz-newgame-content.pk3"
+	echo "no $CONTENT_PK3 (run: make content); staging stock data only"
+fi
 
 echo "copying spearmint-patch-data ($GAME, fallback-data, fonts)"
 cp -r "$PATCHDATA/$GAME/." "$DATA/$GAME/"
@@ -192,5 +204,5 @@ if [ -n "$IMAGE" ]; then
 fi
 
 echo
-echo "On the Wii: Homebrew Channel -> newgame. Pad 1 plays; press START on pads 2-4 to drop in."
+echo "On the Wii: Homebrew Channel -> newgame. Press START, then each pad joins with START on the Players screen."
 echo "Debug logs (debug DOL only): $GAMEDIR/boot.txt, diag.txt, crash.txt on the card."

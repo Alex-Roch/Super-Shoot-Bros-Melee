@@ -305,11 +305,12 @@ void CG_DrawTeamBackground( int x, int y, int w, int h, float alpha, int team )
 
   Everything is in the 640x480 virtual space of one viewport; a quadrant shows
   it at half size. With no art it draws flat panels in the seat's colour. If the
-  content pk3 provides a shader named "hud/atlas" (one 256x256 image declared in
-  scripts/hud.shader with nopicmip and nomipmaps), the panels, frames, bars and
-  hit flash are drawn from the regions of it listed in hudArtRegions instead;
-  regions are drawn white-on-tint, so art for frames, bars and the flash should
-  be greyscale.
+  content pk3 provides a 256x256 image hud/atlas (.tga or .png; a 2D image loads
+  without mipmaps or picmip; a shader of that name would need nopicmip and
+  nomipmaps), the panels, frames, bars and hit flash are drawn from the regions
+  of it listed in hudArtRegions instead; regions are drawn white-on-tint, so art
+  for frames, bars and the flash should be greyscale. docs/CONTENT.md has the
+  layout.
 
 ===========================================================================================
 */

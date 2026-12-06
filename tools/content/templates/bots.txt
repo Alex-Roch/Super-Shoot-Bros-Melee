@@ -1,0 +1,10 @@
+// scripts/bots.txt: one block per bot. A bot plays any character; "model"
+// names the directory under models/players (with /skin for another skin).
+// aifile is the bot's personality: botfiles/bots/<name>_c.c with its _i,
+// _t and _w files, or a stock one such as bots/default_c.c while testing.
+{
+name		"Mycharacter"
+funname		"Mycharacter"
+model		"mycharacter"
+aifile		"bots/default_c.c"
+}

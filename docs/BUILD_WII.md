@@ -67,6 +67,7 @@ see section 6. The manual layout:
 <dev>:/newgame/baseq3/vm/mint-cgame.qvm
 <dev>:/newgame/baseq3/vm/mint-game.qvm
 <dev>:/newgame/baseq3/wii.cfg          from data/wii.cfg (binds for four seats)
+<dev>:/newgame/baseq3/zz-newgame-content.pk3  the game's own maps and art, from make content (docs/CONTENT.md)
 <dev>:/newgame/baseq3/mint-game.settings  from spearmint-patch-data/baseq3 (plus its scripts/ and models/)
 <dev>:/newgame/baseq3/<fallback-data contents>   from spearmint-patch-data/fallback-data
 <dev>:/newgame/fonts/*.ttf             from spearmint-patch-data/fonts
