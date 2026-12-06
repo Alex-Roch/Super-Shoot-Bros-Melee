@@ -50,12 +50,20 @@ void MainMenu_Cache( void ) {
 	s_title.logo = trap_R_RegisterShaderNoMip( "menu/title" );
 }
 
+// Which build is running: drawn small on the title screen, and found in the
+// QVM by tools/wii/stage_card.sh, which prints it before copying. game/Makefile
+// recompiles this file on every build so the stamp is the last build's time.
+#define BUILD_STAMP		"NEWGAME BUILD " __DATE__ " " __TIME__
+
 /*
 =================
 Title_Draw
 =================
 */
 static void Title_Draw( void ) {
+	// "BUILD Dec  6 2026 19:38:12", without the search prefix
+	UI_DrawString( 632, 458, BUILD_STAMP + 8, UI_RIGHT | UI_SMALLFONT, (float *)uiColorDim );
+
 	if ( s_title.logo ) {
 		CG_DrawPic( 64, 56, 512, 256, s_title.logo );
 	} else {

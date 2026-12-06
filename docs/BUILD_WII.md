@@ -26,6 +26,15 @@ Output: `game/build/release-<platform>/baseq3/vm/mint-cgame.qvm` and
 `mint-game.qvm`. These carry the Wii trims (1024 entities, 8 poly buffers)
 and must be paired with this tree's engine on desktop too.
 
+The title screen shows the build time of the game code in its lower right
+corner ("BUILD Dec  6 2026 20:17:51"); every build updates it, and
+`stage_card.sh` prints the stamp it copies. A title screen without it, or
+the old Quake III style main menu, means an old QVM is being loaded.
+
+On desktop the engine loads a native `mint-cgame_<arch>.dll`/`.so` in the
+game directory (or the home path's) before any QVM (`vm_cgame 0`): delete
+old native game libraries there, or start with `+set vm_cgame 2 +set vm_game 2`.
+
 ## 3. Build the DOL
 
 ```
@@ -37,7 +46,32 @@ make -f Makefile.wii debug      # boot.txt / diag.txt / crash.txt logging
 Options: `WII_VM_NATIVE=0` (interpreter instead of the PowerPC JIT),
 `WII_MAXFPS=60`, `WII_GX_PROFILE=1` (GP counters in `diag.txt`, debug
 build), `WII_GAMEDIR=name` (data directory, default `newgame`),
-`WII_BASEGAME=dir` (default `baseq3`).
+`WII_BASEGAME=dir` (default `baseq3`). Changing an option rebuilds the
+objects (`build-wii/options.txt` records them).
+
+`WII_BASEGAME` must be the directory you stage with `stage_card.sh --game`:
+the DOL reads its paks and QVMs only from `<data dir>/<WII_BASEGAME>/`. A
+DOL built for `baseq3` keeps loading whatever an earlier staging left in
+`baseq3/` after you stage `baseoa/`; `stage_card.sh` refuses that mismatch.
+With OpenArena data: `make -f Makefile.wii WII_BASEGAME=baseoa`.
+
+### Rebuilding from scratch
+
+From the repository root in the devkitPro shell, for OpenArena data
+(drop `WII_BASEGAME=baseoa` and use `--game baseq3` for Quake III data):
+
+```
+git checkout claude/wii-4player-fps-oxx3a6 && git pull
+rm -rf game/build
+make -C engine -f Makefile.wii clean
+make -C game -j8 BUILD_GAME_SO=0 BUILD_GAME_QVM=1 BUILD_MISSIONPACK=0
+make -C engine -f Makefile.wii -j8 WII_BASEGAME=baseoa
+tools/wii/stage_card.sh <card root> <dir with pak*.pk3> --game baseoa --clean
+```
+
+`--clean` deletes `apps/newgame` and the data directory on the card (or
+in the SD image with `--image`, or Dolphin's sync folder with `--dolphin`)
+before copying, so nothing from an earlier staging survives.
 
 Compile-only check without devkitPPC (what this sandbox ran):
 
@@ -55,10 +89,12 @@ tools/wii/check_qgl.sh          # every GL entry point the frontend calls is wir
 
 ## 4. Card layout
 
-`tools/wii/stage_card.sh <card root> <dir with pak*.pk3> [--game baseoa] [--debug]`
+`tools/wii/stage_card.sh <card root> <dir with pak*.pk3> [--game baseoa] [--debug] [--clean]`
 builds the whole layout below in one step (it clones spearmint-patch-data
 if needed); `--image` and `--dolphin` target Dolphin's SD card instead,
-see section 6. The manual layout:
+see section 6. It refuses QVMs older than the game sources or from before
+the pad menus, and a DOL built for another `--game` (section 3). The
+manual layout:
 
 ```
 <dev>:/apps/newgame/boot.dol           (<dev> is sd: or usb:; SD is probed first)

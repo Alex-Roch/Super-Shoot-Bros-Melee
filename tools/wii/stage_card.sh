@@ -24,6 +24,14 @@
 #                          (Load/WiiSDSync under the Dolphin user directory);
 #                          <card root> is ignored. Needs no mtools: enable
 #                          Config > Wii > "Automatically Sync with Folder".
+#   --clean                delete apps/newgame and the data directory from the
+#                          card (or image) first, so nothing from an earlier
+#                          staging is left behind
+#
+# Before copying, the script refuses game code that is older than the
+# sources (rebuild it), game code from before the pad menus, and a DOL
+# built for another game directory than --game (WII_BASEGAME must match).
+# It prints the build stamp it copies; the title screen shows the same one.
 #
 # Result (for --game baseq3):
 #   <card>/apps/newgame/boot.dol, meta.xml
@@ -38,7 +46,7 @@
 # Run from anywhere; paths are resolved relative to the repository.
 set -euo pipefail
 
-usage() { sed -n '2,28p' "$0"; exit 1; }
+usage() { sed -n '2,/^# Run from anywhere/p' "$0"; exit 1; }
 
 [ $# -ge 2 ] || usage
 CARD=$1; PAKDIR=$2; shift 2
@@ -49,6 +57,7 @@ GAMEDIR=newgame
 IMAGE=""
 IMAGESIZE=2G
 DOLPHIN=0
+CLEAN=0
 while [ $# -gt 0 ]; do
 	case $1 in
 		--game) GAME=$2; shift 2;;
@@ -58,6 +67,7 @@ while [ $# -gt 0 ]; do
 		--image) IMAGE=$2; shift 2;;
 		--image-size) IMAGESIZE=$2; shift 2;;
 		--dolphin) DOLPHIN=1; shift;;
+		--clean) CLEAN=1; shift;;
 		*) echo "unknown option $1"; usage;;
 	esac
 done
@@ -99,7 +109,10 @@ if [ $DEBUG = 1 ]; then
 else
 	DOL=$REPO/engine/build-wii/boot.dol
 fi
-QVMDIR=$(ls -d "$REPO"/game/build/release-*/baseq3/vm 2>/dev/null | head -1 || true)
+# the newest QVM build, if there are several (another compiler, an old WSL build)
+QVMS=$(ls -t "$REPO"/game/build/release-*/baseq3/vm/mint-cgame.qvm 2>/dev/null || true)
+QVMDIR=
+[ -z "$QVMS" ] || QVMDIR=$(dirname "$(printf '%s\n' "$QVMS" | head -1)")
 
 # ---- preflight ----
 fail=0
@@ -116,6 +129,37 @@ fail=0
 [ -d "$CARD" ] || { echo "card root $CARD does not exist"; fail=1; }
 [ $fail = 0 ] || exit 1
 
+# ---- is this the build you think it is? ----
+if [ "$(printf '%s\n' "$QVMS" | wc -l)" -gt 1 ]; then
+	echo "note: several QVM builds; using the newest, $QVMDIR"
+fi
+# the title screen draws this stamp (game/code/q3_ui/ui_menu.c)
+STAMP=$(LC_ALL=C grep -a -o 'NEWGAME BUILD [ -~]*' "$QVMDIR/mint-cgame.qvm" | head -1 || true)
+if [ -z "$STAMP" ]; then
+	echo "$QVMDIR/mint-cgame.qvm is from before the pad menus (it has no build stamp)."
+	echo "Delete game/build and rebuild the game code (docs/BUILD_WII.md, section 2)."
+	exit 1
+fi
+NEWER=$(find "$REPO/game/code" \( -name '*.c' -o -name '*.h' \) -newer "$QVMDIR/mint-cgame.qvm" 2>/dev/null | head -1 || true)
+if [ -n "$NEWER" ]; then
+	echo "the QVMs in $QVMDIR are older than the game sources (${NEWER#$REPO/}, ...)."
+	echo "Rebuild them first: make -C game BUILD_GAME_SO=0 BUILD_GAME_QVM=1 BUILD_MISSIONPACK=0"
+	exit 1
+fi
+# the DOL loads <data dir>/<WII_BASEGAME>/; staging another directory would
+# leave it running whatever an earlier staging put there
+DOLGAME=$(LC_ALL=C grep -a -o 'com_basegame [A-Za-z0-9_]*' "$DOL" | head -1 | cut -d' ' -f2 || true)
+if [ -n "$DOLGAME" ] && [ "$DOLGAME" != "$GAME" ]; then
+	echo "$DOL loads $DOLGAME/, but this staging is for $GAME/."
+	echo "Either stage with --game $DOLGAME, or rebuild the DOL for $GAME:"
+	echo "  make -C engine -f Makefile.wii clean"
+	echo "  make -C engine -f Makefile.wii$([ $DEBUG = 1 ] && echo ' debug') WII_BASEGAME=$GAME"
+	exit 1
+fi
+if [ -n "$(find "$REPO/engine/code" \( -name '*.c' -o -name '*.h' \) -newer "$DOL" 2>/dev/null | head -1 || true)" ]; then
+	echo "warning: $DOL is older than the engine sources; rebuild it (make -C engine -f Makefile.wii)"
+fi
+
 if [ -z "$PATCHDATA" ]; then
 	PATCHDATA=$REPO/../spearmint-patch-data
 	if [ ! -d "$PATCHDATA" ]; then
@@ -129,6 +173,11 @@ DATA=$CARD/$GAMEDIR
 APP=$CARD/apps/newgame
 
 echo "staging to $CARD (game dir $GAME, data root $GAMEDIR)"
+echo "game code: $STAMP"
+if [ $CLEAN = 1 ]; then
+	echo "removing the previous staging: $APP $DATA"
+	rm -rf "$APP" "$DATA"
+fi
 mkdir -p "$APP" "$DATA/$GAME/vm" "$DATA/fonts"
 
 # ---- Homebrew Channel entry ----
@@ -152,6 +201,11 @@ cp -v "$PAKDIR"/*.pk3 "$DATA/$GAME/"
 
 echo "copying QVMs from $QVMDIR"
 cp -v "$QVMDIR"/mint-cgame.qvm "$QVMDIR"/mint-game.qvm "$DATA/$GAME/vm/"
+# QVMs zipped by hand (docs/BUILD_WII.md section 4) would go stale here
+if [ -f "$DATA/$GAME/zz-newgame-vm.pk3" ]; then
+	echo "removing $DATA/$GAME/zz-newgame-vm.pk3 (old packed QVMs)"
+	rm -f "$DATA/$GAME/zz-newgame-vm.pk3"
+fi
 
 echo "copying config"
 cp -v "$REPO/data/wii.cfg" "$DATA/$GAME/wii.cfg"
@@ -194,6 +248,12 @@ if [ -n "$IMAGE" ]; then
 			exit 1
 		fi
 	fi
+	if [ $CLEAN = 1 ]; then
+		mdeltree -i "$(hostpath "$IMAGE")" ::/apps/newgame 2>/dev/null || true
+		mdeltree -i "$(hostpath "$IMAGE")" "::/$GAMEDIR" 2>/dev/null || true
+	elif mdir -i "$(hostpath "$IMAGE")" "::/$GAMEDIR/$GAME/zz-newgame-vm.pk3" >/dev/null 2>&1; then
+		mdel -i "$(hostpath "$IMAGE")" "::/$GAMEDIR/$GAME/zz-newgame-vm.pk3"
+	fi
 	echo "writing card contents into $IMAGE"
 	# mtools: -s recurses, -o overwrites, -m preserves times; ::/ is the image root
 	mcopy -i "$(hostpath "$IMAGE")" -s -o -m "$(hostpath "$CARD/apps")" "$(hostpath "$CARD/$GAMEDIR")" ::/
@@ -203,6 +263,12 @@ if [ -n "$IMAGE" ]; then
 	echo "(or copy it over Load/WiiSD.raw). Boot engine/build-wii/boot.dol with File > Open."
 fi
 
+if [ $DOLPHIN = 1 ]; then
+	echo
+	echo "Dolphin copies this folder into its SD card only with Config > Wii > SD Card >"
+	echo "'Automatically Sync with Folder' ticked; otherwise it boots its old WiiSD.raw."
+fi
 echo
+echo "The title screen should show: ${STAMP#NEWGAME }"
 echo "On the Wii: Homebrew Channel -> newgame. Press START, then each pad joins with START on the Players screen."
 echo "Debug logs (debug DOL only): $GAMEDIR/boot.txt, diag.txt, crash.txt on the card."

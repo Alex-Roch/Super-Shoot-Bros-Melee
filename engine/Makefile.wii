@@ -167,6 +167,18 @@ ALL_SRCS := $(CLIENT_SRCS) $(QCOMMON_SRCS) $(SERVER_SRCS) $(BOTLIB_SRCS) \
 OBJS := $(patsubst %.c,$(BUILD)/%.o,$(ALL_SRCS))
 DEPS := $(OBJS:.o=.d)
 
+# The WII_* options are compiled in, and -MMD tracks headers, not flags, so
+# changing one (say WII_BASEGAME=baseoa) would keep objects built with the old
+# value: a DOL that still loads baseq3/. Record the options and rebuild
+# everything when they change.
+OPTIONS_STAMP := $(BUILD)/options.txt
+OPTIONS := $(WII_VM_NATIVE) $(WII_MAXFPS) $(WII_GX_PROFILE) $(WII_GAMEDIR) $(WII_BASEGAME)
+ifneq ($(filter-out clean,$(MAKECMDGOALS))$(if $(MAKECMDGOALS),,all),)
+  $(shell mkdir -p $(BUILD) && { [ "$$(cat $(OPTIONS_STAMP) 2>/dev/null)" = "$(OPTIONS)" ] || echo "$(OPTIONS)" > $(OPTIONS_STAMP); })
+endif
+$(OPTIONS_STAMP): ;
+$(OBJS): $(OPTIONS_STAMP)
+
 #---------------------------------------------------------------------------
 # Rules
 #---------------------------------------------------------------------------

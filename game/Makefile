@@ -1481,6 +1481,15 @@ QVM_HEADERS = $(wildcard $(CMDIR)/*.h $(BLIBDIR)/*.h $(GDIR)/*.h $(CGDIR)/*.h \
   $(UIDIR)/*.h $(Q3UIDIR)/*.h $(MOUNT_DIR)/client/*.h $(MOUNT_DIR)/renderercommon/*.h)
 $(Q3CGVMOBJ) $(Q3GVMOBJ) $(MPCGVMOBJ) $(MPGVMOBJ): $(QVM_HEADERS)
 
+# ui_menu.c draws the build stamp (__DATE__ __TIME__) on the title screen.
+# Rebuilding it every time keeps the stamp equal to the last build, so the
+# title screen and tools/wii/stage_card.sh show which build is in use.
+BUILD_STAMP_OBJ = $(B)/$(BASEGAME)/ui/ui_menu.o $(B)/$(BASEGAME)/ui/ui_menu.asm \
+  $(B)/$(MISSIONPACK)/q3ui/ui_menu.o $(B)/$(MISSIONPACK)/q3ui/ui_menu.asm
+$(BUILD_STAMP_OBJ): FORCE
+FORCE:
+.PHONY: FORCE
+
 
 #############################################################################
 ## GAME MODULE RULES
