@@ -106,6 +106,7 @@ void CG_DamageFeedback( int yawByte, int pitchByte, int damage ) {
 	vec3_t		angles;
 	float		dist;
 	float		yaw, pitch;
+	vec3_t		viewaxis[3];
 
 	// show the attacking player's head and name in corner
 	cg.cur_lc->attackerTime = cg.time;
@@ -142,9 +143,12 @@ void CG_DamageFeedback( int yawByte, int pitchByte, int damage ) {
 		AngleVectors( angles, dir, NULL, NULL );
 		VectorSubtract( vec3_origin, dir, dir );
 
-		front = DotProduct (dir, cg.refdef.viewaxis[0] );
-		left = DotProduct (dir, cg.refdef.viewaxis[1] );
-		up = DotProduct (dir, cg.refdef.viewaxis[2] );
+		// relative to this seat's own aim: cg.refdef holds whichever
+		// splitscreen view was rendered last, which may be another seat's
+		AnglesToAxis( cg.cur_ps->viewangles, viewaxis );
+		front = DotProduct (dir, viewaxis[0] );
+		left = DotProduct (dir, viewaxis[1] );
+		up = DotProduct (dir, viewaxis[2] );
 
 		dir[0] = front;
 		dir[1] = left;

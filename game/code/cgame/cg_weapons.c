@@ -1507,7 +1507,7 @@ void CG_DrawWeaponSelect( void ) {
 	}
 
 	x = 320 - count * 20;
-	y = 380;
+	y = 340;	// above the HUD panels
 
 	for ( i = 1 ; i < MAX_WEAPONS ; i++ ) {
 		if ( !( bits & ( 1 << i ) ) ) {

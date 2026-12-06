@@ -33,6 +33,10 @@ Suite 120, Rockville, Maryland 20850 USA.
 #include "../game/bg_public.h"
 #include "../client/keycodes.h"
 #include "cg_public.h"
+
+#ifndef Vector4Set
+#define Vector4Set(v,r,g,b,a)	((v)[0]=(r),(v)[1]=(g),(v)[2]=(b),(v)[3]=(a))
+#endif
 #include "cg_syscalls.h"
 
 
@@ -917,8 +921,11 @@ typedef struct {
 	qhandle_t	harvesterNeutralModel;
 #endif
 
+#ifdef MISSIONPACK_HUD
 	qhandle_t	armorModel;
+#endif
 	qhandle_t	armorIcon;
+	qhandle_t	hudAtlas;		// optional HUD art (scripts/hud.shader), 0 if absent
 
 	qhandle_t	teamStatusBar;
 
@@ -1902,6 +1909,7 @@ void CG_DrawInformation( void );
 // cg_scoreboard.c
 //
 qboolean CG_DrawOldScoreboard( void );
+const float *CG_HudSeatColor( int seat );
 void CG_DrawTourneyScoreboard( void );
 
 //

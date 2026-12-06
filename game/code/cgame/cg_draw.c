@@ -264,78 +264,6 @@ void CG_DrawFlagModel( float x, float y, float w, float h, int team, qboolean fo
 
 /*
 ================
-CG_DrawStatusBarHead
-
-================
-*/
-#ifndef MISSIONPACK_HUD
-
-static void CG_DrawStatusBarHead( float x ) {
-	vec3_t		angles;
-	float		size, stretch;
-	float		frac;
-
-	VectorClear( angles );
-
-	if ( cg.cur_lc->damageTime && cg.time - cg.cur_lc->damageTime < DAMAGE_TIME ) {
-		frac = (float)(cg.time - cg.cur_lc->damageTime ) / DAMAGE_TIME;
-		size = ICON_SIZE * 1.25 * ( 1.5 - frac * 0.5 );
-
-		stretch = size - ICON_SIZE * 1.25;
-		// kick in the direction of damage
-		x -= stretch * 0.5 + cg.cur_lc->damageX * stretch * 0.5;
-
-		cg.cur_lc->headStartYaw = 180 + cg.cur_lc->damageX * 45;
-
-		cg.cur_lc->headEndYaw = 180 + 20 * cos( crandom()*M_PI );
-		cg.cur_lc->headEndPitch = 5 * cos( crandom()*M_PI );
-
-		cg.cur_lc->headStartTime = cg.time;
-		cg.cur_lc->headEndTime = cg.time + 100 + random() * 2000;
-	} else {
-		if ( cg.time >= cg.cur_lc->headEndTime ) {
-			// select a new head angle
-			cg.cur_lc->headStartYaw = cg.cur_lc->headEndYaw;
-			cg.cur_lc->headStartPitch = cg.cur_lc->headEndPitch;
-			cg.cur_lc->headStartTime = cg.cur_lc->headEndTime;
-			cg.cur_lc->headEndTime = cg.time + 100 + random() * 2000;
-
-			cg.cur_lc->headEndYaw = 180 + 20 * cos( crandom()*M_PI );
-			cg.cur_lc->headEndPitch = 5 * cos( crandom()*M_PI );
-		}
-
-		size = ICON_SIZE * 1.25;
-	}
-
-	// if the server was frozen for a while we may have a bad head start time
-	if ( cg.cur_lc->headStartTime > cg.time ) {
-		cg.cur_lc->headStartTime = cg.time;
-	}
-
-	frac = ( cg.time - cg.cur_lc->headStartTime ) / (float)( cg.cur_lc->headEndTime - cg.cur_lc->headStartTime );
-	frac = frac * frac * ( 3 - 2 * frac );
-	angles[YAW] = cg.cur_lc->headStartYaw + ( cg.cur_lc->headEndYaw - cg.cur_lc->headStartYaw ) * frac;
-	angles[PITCH] = cg.cur_lc->headStartPitch + ( cg.cur_lc->headEndPitch - cg.cur_lc->headStartPitch ) * frac;
-
-	CG_DrawHead( x, 480 - size, size, size, 
-				cg.cur_ps->playerNum, angles );
-}
-#endif // MISSIONPACK_HUD
-
-/*
-================
-CG_DrawStatusBarFlag
-
-================
-*/
-#ifndef MISSIONPACK_HUD
-static void CG_DrawStatusBarFlag( float x, int team ) {
-	CG_DrawFlagModel( x, 480 - ICON_SIZE, ICON_SIZE, ICON_SIZE, team, qfalse );
-}
-#endif // MISSIONPACK_HUD
-
-/*
-================
 CG_DrawTeamBackground
 
 ================
@@ -364,130 +292,444 @@ void CG_DrawTeamBackground( int x, int y, int w, int h, float alpha, int team )
 }
 
 /*
-================
-CG_DrawStatusBar
+===========================================================================================
 
+  QUADRANT HUD
+
+  A compact per-seat HUD sized for a quarter of the screen (FEATURE_PLAN item 4a):
+  a status panel at the lower left (character portrait, health and armour as
+  numbers and bars), a weapon panel at the lower right (weapon icon and ammo),
+  a score panel at the upper right, and a hit flash on the edge of the view the
+  damage came from. There are no 3D models in it, so it costs no extra scene
+  renders.
+
+  Everything is in the 640x480 virtual space of one viewport; a quadrant shows
+  it at half size. With no art it draws flat panels in the seat's colour. If the
+  content pk3 provides a shader named "hud/atlas" (one 256x256 image declared in
+  scripts/hud.shader with nopicmip and nomipmaps), the panels, frames, bars and
+  hit flash are drawn from the regions of it listed in hudArtRegions instead;
+  regions are drawn white-on-tint, so art for frames, bars and the flash should
+  be greyscale.
+
+===========================================================================================
+*/
+
+#define HUD_MARGIN			10
+#define HUD_PANEL_H			76
+#define HUD_PANEL_Y			( SCREEN_HEIGHT - HUD_MARGIN - HUD_PANEL_H )
+#define HUD_STATUS_W		256
+#define HUD_WEAPON_W		176
+#define HUD_SCORE_W			176
+#define HUD_SCORE_H			56
+#define HUD_BORDER			3
+#define HUD_PORTRAIT		64
+#define HUD_NUMBER_H		44
+#define HUD_SMALLNUM_H		24
+#define HUD_BAR_H			10
+#define HIT_FLASH_TIME		450
+#define HIT_FLASH_SIZE		56
+
+typedef enum {
+	HUDART_PANEL,		// panel background, drawn untinted
+	HUDART_FRAME,		// portrait / panel frame, tinted with the seat colour
+	HUDART_BAR,			// bar fill, tinted with the bar colour
+	HUDART_FLASH,		// hit flash for the left edge (flipped for the others), tinted red
+	HUDART_NUM_REGIONS
+} hudArtRegion_t;
+
+// pixel rectangles (x, y, w, h) in the 256x256 hud/atlas image
+static const int hudArtRegions[HUDART_NUM_REGIONS][4] = {
+	{   0,   0, 256, 96 },	// HUDART_PANEL
+	{   0,  96,  96, 96 },	// HUDART_FRAME
+	{  96,  96, 160, 16 },	// HUDART_BAR
+	{   0, 192,  64, 64 },	// HUDART_FLASH
+};
+
+static const vec4_t hudPanelColor = { 0.04f, 0.05f, 0.08f, 0.62f };
+static const vec4_t hudBarBackColor = { 0.0f, 0.0f, 0.0f, 0.7f };
+static const vec4_t hudArmorColor = { 1.0f, 0.75f, 0.1f, 1.0f };
+static const vec4_t hudOverColor = { 0.55f, 0.85f, 1.0f, 1.0f };
+
+// one colour per seat so each player finds their own quadrant at a glance
+static const vec4_t hudSeatColors[MAX_SPLITVIEW] = {
+	{ 0.95f, 0.25f, 0.2f, 1.0f },
+	{ 0.2f, 0.5f, 1.0f, 1.0f },
+	{ 1.0f, 0.8f, 0.1f, 1.0f },
+	{ 0.25f, 0.85f, 0.3f, 1.0f },
+};
+
+/*
+================
+CG_HudSeatColor
 ================
 */
-#ifndef MISSIONPACK_HUD
-static void CG_DrawStatusBar( void ) {
-	int			color;
-	centity_t	*cent;
-	playerState_t	*ps;
-	int			value;
-	vec3_t		angles;
-	vec3_t		origin;
+const float *CG_HudSeatColor( int seat ) {
+	return hudSeatColors[ seat % MAX_SPLITVIEW ];
+}
 
-	static float colors[4][4] = { 
-//		{ 0.2, 1.0, 0.2, 1.0 } , { 1.0, 0.2, 0.2, 1.0 }, {0.5, 0.5, 0.5, 1} };
-		{ 1.0f, 0.69f, 0.0f, 1.0f },    // normal
-		{ 1.0f, 0.2f, 0.2f, 1.0f },     // low health
-		{ 0.5f, 0.5f, 0.5f, 1.0f },     // weapon firing
-		{ 1.0f, 1.0f, 1.0f, 1.0f } };   // health > 100
+/*
+================
+CG_HudAccentColor
 
-	if ( cg_drawStatus.integer == 0 ) {
+Team colour in team games, otherwise the seat's own colour.
+================
+*/
+static void CG_HudAccentColor( vec4_t out ) {
+	int team = cg.cur_ps->persistant[PERS_TEAM];
+
+	if ( cgs.gametype >= GT_TEAM && team == TEAM_RED ) {
+		Vector4Set( out, 0.95f, 0.2f, 0.2f, 1.0f );
+	} else if ( cgs.gametype >= GT_TEAM && team == TEAM_BLUE ) {
+		Vector4Set( out, 0.2f, 0.4f, 1.0f, 1.0f );
+	} else {
+		Vector4Copy( hudSeatColors[ cg.cur_localPlayerNum % MAX_SPLITVIEW ], out );
+	}
+}
+
+/*
+================
+CG_HudArt
+
+Draw a region of the optional HUD atlas; returns qfalse when there is no atlas.
+================
+*/
+static qboolean CG_HudArt( float x, float y, float w, float h, hudArtRegion_t region, const float *color, qboolean flipX ) {
+	const int *r = hudArtRegions[region];
+	float s0, s1, t0, t1;
+
+	if ( !cgs.media.hudAtlas ) {
+		return qfalse;
+	}
+
+	s0 = r[0] / 256.0f;
+	s1 = ( r[0] + r[2] ) / 256.0f;
+	t0 = r[1] / 256.0f;
+	t1 = ( r[1] + r[3] ) / 256.0f;
+	if ( flipX ) {
+		float t = s0; s0 = s1; s1 = t;
+	}
+
+	trap_R_SetColor( color );
+	CG_AdjustFrom640( &x, &y, &w, &h );
+	trap_R_DrawStretchPic( x, y, w, h, s0, t0, s1, t1, cgs.media.hudAtlas );
+	trap_R_SetColor( NULL );
+	return qtrue;
+}
+
+/*
+================
+CG_HudPanel
+================
+*/
+static void CG_HudPanel( float x, float y, float w, float h, const vec4_t accent ) {
+	if ( !CG_HudArt( x, y, w, h, HUDART_PANEL, NULL, qfalse ) ) {
+		CG_FillRect( x, y, w, h, hudPanelColor );
+	}
+	if ( !CG_HudArt( x, y, w, h, HUDART_FRAME, accent, qfalse ) ) {
+		CG_DrawRect( x, y, w, h, HUD_BORDER, accent );
+	}
+}
+
+/*
+================
+CG_HudBar
+
+A horizontal bar: frac of it in color, then over (the part above 100%) in overColor.
+================
+*/
+static void CG_HudBar( float x, float y, float w, float h, float frac, const float *color, float over, const float *overColor ) {
+	frac = Com_Clamp( 0.0f, 1.0f, frac );
+	over = Com_Clamp( 0.0f, 1.0f, over );
+
+	CG_FillRect( x, y, w, h, hudBarBackColor );
+	if ( frac > 0 && !CG_HudArt( x, y, w * frac, h, HUDART_BAR, color, qfalse ) ) {
+		CG_FillRect( x, y, w * frac, h, color );
+	}
+	if ( over > 0 && !CG_HudArt( x, y, w * over, h, HUDART_BAR, overColor, qfalse ) ) {
+		CG_FillRect( x, y, w * over, h, overColor );
+	}
+}
+
+/*
+================
+CG_HudNumber
+
+Big digits from the number font; align is UI_LEFT, UI_CENTER or UI_RIGHT.
+================
+*/
+static void CG_HudNumber( float x, float y, float height, int value, int align, const float *color ) {
+	char num[16];
+
+	Com_sprintf( num, sizeof( num ), "%i", value );
+	CG_DrawStringExt( x, y, num, UI_NUMBERFONT|UI_NOSCALE|UI_DROPSHADOW|align, color, height / 48.0f, 0, 2 );
+}
+
+/*
+================
+CG_HealthColor
+================
+*/
+static void CG_HudHealthColor( int health, vec4_t out ) {
+	if ( health > 100 ) {
+		Vector4Copy( hudOverColor, out );
+	} else if ( health > 50 ) {
+		Vector4Set( out, 0.3f, 0.95f, 0.3f, 1.0f );
+	} else if ( health > 25 ) {
+		Vector4Set( out, 1.0f, 0.85f, 0.15f, 1.0f );
+	} else {
+		// flash red when nearly dead
+		float pulse = ( cg.time >> 8 ) & 1 ? 1.0f : 0.55f;
+		Vector4Set( out, pulse, 0.15f, 0.15f, 1.0f );
+	}
+}
+
+/*
+================
+CG_DrawHitFlash
+
+Third person has no view kick or blood blob, so a hit lights up the edges of
+the viewport instead, brightest on the side the damage came from.
+================
+*/
+static void CG_DrawHitFlash( void ) {
+	localPlayer_t *lc = cg.cur_lc;
+	float	t, alpha, size;
+	float	wLeft, wRight, wTop, wBottom;
+	vec4_t	color;
+	int		i;
+
+	if ( !lc->damageTime || !lc->damageValue ) {
 		return;
 	}
 
-	CG_SetScreenPlacement(PLACE_CENTER, PLACE_BOTTOM);
-
-	ps = cg.cur_ps;
-	cent = &cg_entities[ps->playerNum];
-
-	// draw the team background
-	CG_DrawTeamBackground( 0, 420, 640, 60, 0.33f, ps->persistant[PERS_TEAM] );
-
-	VectorClear( angles );
-
-	// draw any 3D icons first, so the changes back to 2D are minimized
-	if ( cent->currentState.weapon && cg_weapons[ cent->currentState.weapon ].ammoModel ) {
-		origin[0] = 70;
-		origin[1] = 0;
-		origin[2] = 0;
-		angles[YAW] = 90 + 20 * sin( cg.time / 1000.0 );
-		CG_Draw3DModel( CHAR_WIDTH*3 + TEXT_ICON_SPACE, SCREEN_HEIGHT - ICON_SIZE, ICON_SIZE, ICON_SIZE,
-					   cg_weapons[ cent->currentState.weapon ].ammoModel, NULL, origin, angles );
+	t = cg.time - lc->damageTime;
+	if ( t < 0 || t >= HIT_FLASH_TIME ) {
+		return;
 	}
 
-	CG_DrawStatusBarHead( 185 + CHAR_WIDTH*3 + TEXT_ICON_SPACE );
+	// damageValue is the view kick, 5 to 10
+	alpha = ( 1.0f - t / HIT_FLASH_TIME ) * ( 0.25f + lc->damageValue * 0.045f );
 
-	if( cg.cur_lc->predictedPlayerState.powerups[PW_REDFLAG] ) {
-		CG_DrawStatusBarFlag( 185 + CHAR_WIDTH*3 + TEXT_ICON_SPACE + ICON_SIZE, TEAM_RED );
-	} else if( cg.cur_lc->predictedPlayerState.powerups[PW_BLUEFLAG] ) {
-		CG_DrawStatusBarFlag( 185 + CHAR_WIDTH*3 + TEXT_ICON_SPACE + ICON_SIZE, TEAM_BLUE );
-	} else if( cg.cur_lc->predictedPlayerState.powerups[PW_NEUTRALFLAG] ) {
-		CG_DrawStatusBarFlag( 185 + CHAR_WIDTH*3 + TEXT_ICON_SPACE + ICON_SIZE, TEAM_FREE );
-	}
+	// damageX > 0: hit from the right; damageY > 0: from above; both 0: all round
+	wRight = 0.35f + 0.65f * ( lc->damageX > 0 ? lc->damageX : 0 );
+	wLeft = 0.35f + 0.65f * ( lc->damageX < 0 ? -lc->damageX : 0 );
+	wTop = 0.35f + 0.65f * ( lc->damageY > 0 ? lc->damageY : 0 );
+	wBottom = 0.35f + 0.65f * ( lc->damageY < 0 ? -lc->damageY : 0 );
 
-	if ( ps->stats[ STAT_ARMOR ] ) {
-		origin[0] = 90;
-		origin[1] = 0;
-		origin[2] = -10;
-		angles[YAW] = ( cg.time & 2047 ) * 360 / 2048.0;
-		CG_Draw3DModel( 370 + CHAR_WIDTH*3 + TEXT_ICON_SPACE, SCREEN_HEIGHT - ICON_SIZE, ICON_SIZE, ICON_SIZE,
-					   cgs.media.armorModel, NULL, origin, angles );
-	}
-	//
-	// ammo
-	//
-	if ( cent->currentState.weapon ) {
-		value = ps->ammo[cent->currentState.weapon];
-		if ( value > -1 ) {
-			if ( cg.cur_lc->predictedPlayerState.weaponstate == WEAPON_FIRING
-				&& cg.cur_lc->predictedPlayerState.weaponTime > 100 ) {
-				// draw as dark grey when reloading
-				color = 2;	// dark grey
-			} else {
-				color = 0;	// green
-			}
+	CG_SetScreenPlacement( PLACE_STRETCH, PLACE_STRETCH );
+	Vector4Set( color, 1.0f, 0.1f, 0.05f, 0 );
 
-			CG_DrawField (0, SCREEN_HEIGHT, UI_VA_BOTTOM, 3, value, colors[color] );
-
-			// if we didn't draw a 3D icon, draw a 2D icon for ammo
-			if ( !cg_draw3dIcons.integer && cg_drawIcons.integer ) {
-				qhandle_t	icon;
-
-				icon = cg_weapons[ cg.cur_lc->predictedPlayerState.weapon ].ammoIcon;
-				if ( icon ) {
-					CG_DrawPic( CHAR_WIDTH*3 + TEXT_ICON_SPACE, SCREEN_HEIGHT - ICON_SIZE, ICON_SIZE, ICON_SIZE, icon );
-				}
-			}
-		}
-	}
-
-	//
-	// health
-	//
-	value = ps->stats[STAT_HEALTH];
-	if ( value > 100 ) {
-		color = 3; // white
-	} else if (value > 25) {
-		color = 0; // green
-	} else if (value > 0) {
-		color = (cg.time >> 8) & 1; // flash
+	if ( cgs.media.hudAtlas ) {
+		color[3] = alpha * wLeft;
+		CG_HudArt( 0, 0, HIT_FLASH_SIZE * 2, SCREEN_HEIGHT, HUDART_FLASH, color, qfalse );
+		color[3] = alpha * wRight;
+		CG_HudArt( SCREEN_WIDTH - HIT_FLASH_SIZE * 2, 0, HIT_FLASH_SIZE * 2, SCREEN_HEIGHT, HUDART_FLASH, color, qtrue );
 	} else {
-		color = 1; // red
+		// two hard-edged steps instead of a gradient: 16-bit colour bands gradients
+		for ( i = 0; i < 2; i++ ) {
+			size = HIT_FLASH_SIZE * ( i + 1 ) * 0.5f;
+			color[3] = alpha * 0.5f * wLeft;
+			CG_FillRect( 0, 0, size, SCREEN_HEIGHT, color );
+			color[3] = alpha * 0.5f * wRight;
+			CG_FillRect( SCREEN_WIDTH - size, 0, size, SCREEN_HEIGHT, color );
+			color[3] = alpha * 0.5f * wTop;
+			CG_FillRect( size, 0, SCREEN_WIDTH - size * 2, size * 0.75f, color );
+			color[3] = alpha * 0.5f * wBottom;
+			CG_FillRect( size, SCREEN_HEIGHT - size * 0.75f, SCREEN_WIDTH - size * 2, size * 0.75f, color );
+		}
 	}
 
-	// stretch the health up when taking damage
-	CG_DrawField ( 185, SCREEN_HEIGHT, UI_VA_BOTTOM, 3, value, colors[color] );
+	CG_PopScreenPlacement();
+}
 
+/*
+================
+CG_DrawHudStatus
 
-	//
-	// armor
-	//
-	value = ps->stats[STAT_ARMOR];
-	if (value > 0 ) {
-		CG_DrawField (370, SCREEN_HEIGHT, UI_VA_BOTTOM, 3, value, colors[0]);
+Lower left: portrait, health, armour.
+================
+*/
+static void CG_DrawHudStatus( const vec4_t accent ) {
+	playerState_t	*ps = cg.cur_ps;
+	playerInfo_t	*pi = &cgs.playerinfo[ ps->playerNum ];
+	float	x = HUD_MARGIN, y = HUD_PANEL_Y;
+	float	barX, barW;
+	int		health, armor;
+	vec4_t	color;
 
-		// if we didn't draw a 3D icon, draw a 2D icon for armor
-		if ( !cg_draw3dIcons.integer && cg_drawIcons.integer ) {
-			CG_DrawPic( 370 + CHAR_WIDTH*3 + TEXT_ICON_SPACE, SCREEN_HEIGHT - ICON_SIZE, ICON_SIZE, ICON_SIZE, cgs.media.armorIcon );
-		}
+	health = ps->stats[STAT_HEALTH];
+	armor = ps->stats[STAT_ARMOR];
 
+	CG_HudPanel( x, y, HUD_STATUS_W, HUD_PANEL_H, accent );
+
+	// character portrait in a seat-coloured frame
+	CG_FillRect( x + 6, y + 6, HUD_PORTRAIT, HUD_PORTRAIT, hudBarBackColor );
+	if ( pi->modelIcon ) {
+		CG_DrawPic( x + 6, y + 6, HUD_PORTRAIT, HUD_PORTRAIT, pi->modelIcon );
+	}
+	if ( !CG_HudArt( x + 6, y + 6, HUD_PORTRAIT, HUD_PORTRAIT, HUDART_FRAME, accent, qfalse ) ) {
+		CG_DrawRect( x + 6, y + 6, HUD_PORTRAIT, HUD_PORTRAIT, 2, accent );
+	}
+
+	// carried flag over the corner of the portrait
+	if ( cg.cur_lc->predictedPlayerState.powerups[PW_REDFLAG] ) {
+		CG_DrawFlagModel( x + 6 + HUD_PORTRAIT - 26, y + 6 + HUD_PORTRAIT - 26, 28, 28, TEAM_RED, qtrue );
+	} else if ( cg.cur_lc->predictedPlayerState.powerups[PW_BLUEFLAG] ) {
+		CG_DrawFlagModel( x + 6 + HUD_PORTRAIT - 26, y + 6 + HUD_PORTRAIT - 26, 28, 28, TEAM_BLUE, qtrue );
+	} else if ( cg.cur_lc->predictedPlayerState.powerups[PW_NEUTRALFLAG] ) {
+		CG_DrawFlagModel( x + 6 + HUD_PORTRAIT - 26, y + 6 + HUD_PORTRAIT - 26, 28, 28, TEAM_FREE, qtrue );
+	}
+
+	barX = x + 6 + HUD_PORTRAIT + 10;
+	barW = x + HUD_STATUS_W - 8 - barX;
+
+	// health: one big number and a bar (the part over 100 in light blue)
+	CG_HudHealthColor( health, color );
+	CG_HudNumber( barX, y + 4, HUD_NUMBER_H, health > 0 ? health : 0, UI_LEFT, color );
+	if ( health > 100 ) {
+		Vector4Set( color, 0.3f, 0.95f, 0.3f, 1.0f );
+	}
+	CG_HudBar( barX, y + 52, barW, HUD_BAR_H, health / 100.0f, color, ( health - 100 ) / 100.0f, hudOverColor );
+
+	// armour: small icon and number at the right, thin bar under the health bar
+	if ( armor > 0 ) {
+		float numW = Text_Width( va( "%i", armor ), &cgs.media.numberFont, HUD_SMALLNUM_H / 48.0f, 0 );
+
+		CG_DrawPic( x + HUD_STATUS_W - 10 - numW - 24, y + 10, 22, 22, cgs.media.armorIcon );
+		CG_HudNumber( x + HUD_STATUS_W - 10, y + 10, HUD_SMALLNUM_H, armor, UI_RIGHT, hudArmorColor );
+		CG_HudBar( barX, y + 52 + HUD_BAR_H + 3, barW, 5, armor / 100.0f, hudArmorColor, ( armor - 100 ) / 100.0f, colorWhite );
 	}
 }
-#endif // MISSIONPACK_HUD
+
+/*
+================
+CG_DrawHudWeapon
+
+Lower right: current weapon and its ammo.
+================
+*/
+static void CG_DrawHudWeapon( const vec4_t accent ) {
+	playerState_t	*ps = &cg.cur_lc->predictedPlayerState;
+	float	x = SCREEN_WIDTH - HUD_MARGIN - HUD_WEAPON_W, y = HUD_PANEL_Y;
+	int		weapon, ammo;
+	vec4_t	color;
+
+	weapon = ps->weapon;
+	if ( weapon <= WP_NONE || weapon >= WP_NUM_WEAPONS ) {
+		return;
+	}
+	CG_RegisterWeapon( weapon );
+
+	CG_HudPanel( x, y, HUD_WEAPON_W, HUD_PANEL_H, accent );
+
+	if ( cg_weapons[weapon].weaponIcon ) {
+		CG_DrawPic( x + 10, y + ( HUD_PANEL_H - 52 ) / 2, 52, 52, cg_weapons[weapon].weaponIcon );
+	}
+
+	// gauntlet and other weapons without ammo show no number
+	ammo = ps->ammo[weapon];
+	if ( ammo < 0 ) {
+		return;
+	}
+
+	if ( ps->weaponstate == WEAPON_FIRING && ps->weaponTime > 100 ) {
+		Vector4Set( color, 0.55f, 0.55f, 0.55f, 1.0f );		// reloading
+	} else if ( cg.cur_lc->lowAmmoWarning ) {
+		Vector4Set( color, 1.0f, 0.25f, 0.2f, 1.0f );		// low or empty
+	} else {
+		Vector4Copy( colorWhite, color );
+	}
+
+	CG_HudNumber( x + HUD_WEAPON_W - 12, y + ( HUD_PANEL_H - HUD_NUMBER_H ) / 2, HUD_NUMBER_H, ammo, UI_RIGHT, color );
+}
+
+/*
+================
+CG_DrawHudScore
+
+Upper right: score and place (free for all), or both team scores, and the
+time left when there is a time limit.
+================
+*/
+static float CG_DrawHudScore( const vec4_t accent ) {
+	playerState_t	*ps = cg.cur_ps;
+	float	x = SCREEN_WIDTH - HUD_MARGIN - HUD_SCORE_W, y = HUD_MARGIN;
+	float	half;
+	vec4_t	color;
+	int		msec, seconds, rank;
+	const char *s;
+
+	if ( cgs.gametype >= GT_TEAM ) {
+		// two boxes, own team framed in white
+		half = HUD_SCORE_W / 2;
+		Vector4Set( color, 0.8f, 0.1f, 0.1f, 0.75f );
+		CG_FillRect( x, y, half - 2, HUD_SCORE_H, color );
+		Vector4Set( color, 0.1f, 0.2f, 0.85f, 0.75f );
+		CG_FillRect( x + half + 2, y, half - 2, HUD_SCORE_H, color );
+		if ( ps->persistant[PERS_TEAM] == TEAM_RED ) {
+			CG_DrawRect( x, y, half - 2, HUD_SCORE_H, HUD_BORDER, colorWhite );
+		} else if ( ps->persistant[PERS_TEAM] == TEAM_BLUE ) {
+			CG_DrawRect( x + half + 2, y, half - 2, HUD_SCORE_H, HUD_BORDER, colorWhite );
+		}
+		CG_HudNumber( x + half / 2, y + 6, HUD_NUMBER_H, cgs.scores1 == SCORE_NOT_PRESENT ? 0 : cgs.scores1, UI_CENTER, colorWhite );
+		CG_HudNumber( x + half + half / 2, y + 6, HUD_NUMBER_H, cgs.scores2 == SCORE_NOT_PRESENT ? 0 : cgs.scores2, UI_CENTER, colorWhite );
+	} else {
+		CG_HudPanel( x, y, HUD_SCORE_W, HUD_SCORE_H, accent );
+
+		// place on the left ("1st", "2nd", ...), score on the right
+		if ( ps->persistant[PERS_TEAM] != TEAM_SPECTATOR ) {
+			rank = ps->persistant[PERS_RANK] & ~RANK_TIED_FLAG;
+			s = CG_PlaceString( rank + 1 );
+			CG_DrawStringExt( x + 12, y + HUD_SCORE_H / 2, s, UI_LEFT|UI_VA_CENTER|UI_DROPSHADOW|UI_BIGFONT|UI_NOSCALE|UI_FORCECOLOR, colorWhite, 0.55f, 0, 2 );
+		}
+		CG_HudNumber( x + HUD_SCORE_W - 12, y + 6, HUD_NUMBER_H, ps->persistant[PERS_SCORE], UI_RIGHT, colorWhite );
+	}
+	y += HUD_SCORE_H;
+
+	// time left (or elapsed, with no time limit, nothing)
+	if ( cgs.timelimit > 0 ) {
+		msec = cgs.timelimit * 60 * 1000 - ( cg.time - cgs.levelStartTime );
+		if ( msec < 0 ) {
+			msec = 0;
+		}
+		seconds = ( msec + 999 ) / 1000;
+		s = va( "%i:%02i", seconds / 60, seconds % 60 );
+		if ( seconds <= 30 ) {
+			Vector4Set( color, 1.0f, 0.3f, 0.2f, 1.0f );
+		} else {
+			Vector4Copy( colorWhite, color );
+		}
+		CG_DrawStringExt( SCREEN_WIDTH - HUD_MARGIN - 4, y + 4, s, UI_RIGHT|UI_DROPSHADOW|UI_BIGFONT|UI_NOSCALE, color, 0.5f, 0, 2 );
+		y += 4 + 24;
+	}
+
+	return y + 4;
+}
+
+/*
+================
+CG_DrawHud
+
+The per-seat HUD for a live player. Replaces the stock status bar.
+================
+*/
+static void CG_DrawHud( void ) {
+	vec4_t accent;
+
+	CG_DrawHitFlash();
+
+	if ( !cg_drawStatus.integer ) {
+		return;
+	}
+
+	CG_HudAccentColor( accent );
+
+	CG_SetScreenPlacement( PLACE_LEFT, PLACE_BOTTOM );
+	CG_DrawHudStatus( accent );
+
+	CG_SetScreenPlacement( PLACE_RIGHT, PLACE_BOTTOM );
+	CG_DrawHudWeapon( accent );
+}
 
 /*
 ===========================================================================================
@@ -836,10 +1078,18 @@ CG_DrawUpperRight
 static void CG_DrawUpperRight(stereoFrame_t stereoFrame)
 {
 	float	y;
+	vec4_t	accent;
 
 	y = 0;
 
 	CG_SetScreenPlacement(PLACE_RIGHT, PLACE_TOP);
+
+	// score panel of the quadrant HUD
+	if ( cg_drawStatus.integer && cg.cur_ps->persistant[PERS_TEAM] != TEAM_SPECTATOR
+		&& !cg.cur_lc->scoreBoardShowing ) {
+		CG_HudAccentColor( accent );
+		y = CG_DrawHudScore( accent );
+	}
 
 	if ( cgs.gametype >= GT_TEAM && cg_drawTeamOverlay.integer == 1 ) {
 		y = CG_DrawTeamOverlay( y, qtrue, qtrue );
@@ -867,194 +1117,6 @@ static void CG_DrawUpperRight(stereoFrame_t stereoFrame)
 ===========================================================================================
 */
 
-/*
-=================
-CG_DrawScores
-
-Draw the small two score display
-=================
-*/
-#ifndef MISSIONPACK_HUD
-static float CG_DrawScores( float y ) {
-	const char	*s;
-	int			s1, s2, score;
-	int			x, w;
-	int			v;
-	vec4_t		color;
-	float		y1;
-	gitem_t		*item;
-	int			scoreHeight;
-
-	if ( !cg_drawScores.integer ) {
-		return y;
-	}
-
-	s1 = cgs.scores1;
-	s2 = cgs.scores2;
-
-	scoreHeight = CG_DrawStringLineHeight( UI_BIGFONT ) + 6;
-	y -= scoreHeight;
-
-	y1 = y;
-
-	// draw from the right side to left
-	if ( cgs.gametype >= GT_TEAM ) {
-		x = 640;
-		color[0] = 0.0f;
-		color[1] = 0.0f;
-		color[2] = 1.0f;
-		color[3] = 0.33f;
-		s = va( "%2i", s2 );
-		w = CG_DrawStrlen( s, UI_BIGFONT ) + 8;
-		x -= w;
-		CG_FillRect( x, y-4,  w, scoreHeight, color );
-		if ( cg.cur_ps->persistant[PERS_TEAM] == TEAM_BLUE ) {
-			CG_DrawPic( x, y-4, w, scoreHeight, cgs.media.selectShader );
-		}
-		CG_DrawBigString( x + 4, y, s, 1.0F);
-
-		if ( cgs.gametype == GT_CTF ) {
-			// Display flag status
-			item = BG_FindItemForPowerup( PW_BLUEFLAG );
-
-			if (item) {
-				y1 = y - scoreHeight;
-				if( cgs.blueflag >= 0 && cgs.blueflag <= 2 ) {
-					CG_DrawPic( x, y1-4, w, scoreHeight, cgs.media.blueFlagShader[cgs.blueflag] );
-				}
-			}
-		}
-
-#ifdef MISSIONPACK
-		if ( cgs.gametype == GT_1FCTF ) {
-			// Display flag status
-			item = BG_FindItemForPowerup( PW_NEUTRALFLAG );
-
-			if (item) {
-				y1 = y - scoreHeight;
-				if( cgs.flagStatus >= 0 && cgs.flagStatus <= 4 ) {
-					vec4_t color = {1, 1, 1, 1};
-					int index = 0;
-					if (cgs.flagStatus == FLAG_TAKEN_RED) {
-						color[1] = color[2] = 0;
-						index = 1;
-					} else if (cgs.flagStatus == FLAG_TAKEN_BLUE) {
-						color[0] = color[1] = 0;
-						index = 1;
-					} else if (cgs.flagStatus == FLAG_DROPPED) {
-						index = 2;
-					}
-					trap_R_SetColor(color);
-					CG_DrawPic( x, y1-4, w, scoreHeight, cgs.media.flagShaders[index] );
-					trap_R_SetColor(NULL);
-				}
-			}
-		}
-#endif
-
-		color[0] = 1.0f;
-		color[1] = 0.0f;
-		color[2] = 0.0f;
-		color[3] = 0.33f;
-		s = va( "%2i", s1 );
-		w = CG_DrawStrlen( s, UI_BIGFONT ) + 8;
-		x -= w;
-		CG_FillRect( x, y-4,  w, scoreHeight, color );
-		if ( cg.cur_ps->persistant[PERS_TEAM] == TEAM_RED ) {
-			CG_DrawPic( x, y-4, w, scoreHeight, cgs.media.selectShader );
-		}
-		CG_DrawBigString( x + 4, y, s, 1.0F);
-
-		if ( cgs.gametype == GT_CTF ) {
-			// Display flag status
-			item = BG_FindItemForPowerup( PW_REDFLAG );
-
-			if (item) {
-				y1 = y - scoreHeight;
-				if( cgs.redflag >= 0 && cgs.redflag <= 2 ) {
-					CG_DrawPic( x, y1-4, w, scoreHeight, cgs.media.redFlagShader[cgs.redflag] );
-				}
-			}
-		}
-
-		if ( cgs.gametype >= GT_CTF ) {
-			v = cgs.capturelimit;
-		} else {
-			v = cgs.fraglimit;
-		}
-		if ( v ) {
-			s = va( "%2i", v );
-			w = CG_DrawStrlen( s, UI_BIGFONT ) + 8;
-			x -= w;
-			CG_DrawBigString( x + 4, y, s, 1.0F);
-		}
-
-	} else {
-		qboolean	spectator;
-
-		x = 640;
-		score = cg.cur_ps->persistant[PERS_SCORE];
-		spectator = ( cg.cur_ps->persistant[PERS_TEAM] == TEAM_SPECTATOR );
-
-		// always show your score in the second box if not in first place
-		if ( s1 != score ) {
-			s2 = score;
-		}
-		if ( s2 != SCORE_NOT_PRESENT ) {
-			s = va( "%2i", s2 );
-			w = CG_DrawStrlen( s, UI_BIGFONT ) + 8;
-			x -= w;
-			if ( !spectator && score == s2 && score != s1 ) {
-				color[0] = 1.0f;
-				color[1] = 0.0f;
-				color[2] = 0.0f;
-				color[3] = 0.33f;
-				CG_FillRect( x, y-4,  w, scoreHeight, color );
-				CG_DrawPic( x, y-4, w, scoreHeight, cgs.media.selectShader );
-			} else {
-				color[0] = 0.5f;
-				color[1] = 0.5f;
-				color[2] = 0.5f;
-				color[3] = 0.33f;
-				CG_FillRect( x, y-4,  w, scoreHeight, color );
-			}	
-			CG_DrawBigString( x + 4, y, s, 1.0F);
-		}
-
-		// first place
-		if ( s1 != SCORE_NOT_PRESENT ) {
-			s = va( "%2i", s1 );
-			w = CG_DrawStrlen( s, UI_BIGFONT ) + 8;
-			x -= w;
-			if ( !spectator && score == s1 ) {
-				color[0] = 0.0f;
-				color[1] = 0.0f;
-				color[2] = 1.0f;
-				color[3] = 0.33f;
-				CG_FillRect( x, y-4,  w, scoreHeight, color );
-				CG_DrawPic( x, y-4, w, scoreHeight, cgs.media.selectShader );
-			} else {
-				color[0] = 0.5f;
-				color[1] = 0.5f;
-				color[2] = 0.5f;
-				color[3] = 0.33f;
-				CG_FillRect( x, y-4,  w, scoreHeight, color );
-			}	
-			CG_DrawBigString( x + 4, y, s, 1.0F);
-		}
-
-		if ( cgs.fraglimit ) {
-			s = va( "%2i", cgs.fraglimit );
-			w = CG_DrawStrlen( s, UI_BIGFONT ) + 8;
-			x -= w;
-			CG_DrawBigString( x + 4, y, s, 1.0F);
-		}
-
-	}
-
-	return y1 - 8;
-}
-#endif // MISSIONPACK_HUD
 
 /*
 ================
@@ -1181,7 +1243,8 @@ CG_DrawLowerRight
 static void CG_DrawLowerRight( void ) {
 	float	y;
 
-	y = 480 - ICON_SIZE;
+	// above the HUD's weapon panel; the scores are in the HUD's score panel
+	y = HUD_PANEL_Y - 4;
 
 	CG_SetScreenPlacement(PLACE_RIGHT, PLACE_BOTTOM);
 
@@ -1189,7 +1252,6 @@ static void CG_DrawLowerRight( void ) {
 		y = CG_DrawTeamOverlay( y, qtrue, qfalse );
 	} 
 
-	y = CG_DrawScores( y );
 	CG_DrawPowerups( y );
 }
 #endif // MISSIONPACK_HUD
@@ -1237,7 +1299,8 @@ CG_DrawLowerLeft
 static void CG_DrawLowerLeft( void ) {
 	float	y;
 
-	y = 480 - ICON_SIZE;
+	// above the HUD's status panel
+	y = HUD_PANEL_Y - 4;
 
 	CG_SetScreenPlacement(PLACE_LEFT, PLACE_BOTTOM);
 
@@ -2797,7 +2860,9 @@ void CG_DrawNotify( qboolean voiceMenuOpen ) {
 		x = 5;
 
 	CG_SetScreenPlacement(PLACE_LEFT, PLACE_TOP);
-	CG_DrawStringAutoWrap( x, 2, cg.cur_lc->consoleText, UI_SMALLFONT, NULL, 0, 0, 0, cgs.screenFakeWidth - x - 64 );
+	// wrap before the HUD's score panel in the upper right
+	CG_DrawStringAutoWrap( x, 2, cg.cur_lc->consoleText, UI_SMALLFONT, NULL, 0, 0, 0,
+		cgs.screenFakeWidth - x - ( cg_drawStatus.integer ? HUD_SCORE_W + HUD_MARGIN + 8 : 64 ) );
 }
 
 //==================================================================================
@@ -2873,7 +2938,7 @@ static void CG_Draw2D(stereoFrame_t stereoFrame, qboolean *voiceMenuOpen)
 				Menu_PaintAll();
 			}
 #else
-			CG_DrawStatusBar();
+			CG_DrawHud();
 #endif
       
 			CG_DrawAmmoWarning();
@@ -3084,7 +3149,10 @@ void CG_DrawActive( stereoFrame_t stereoView ) {
 	// draw status bar and other floating elements
 	CG_Draw2D(stereoView, &voiceMenuOpen);
 
-	CG_DrawNotify(voiceMenuOpen);
+	// the scoreboard fills the viewport; notify text would run over it
+	if ( !cg.cur_lc->scoreBoardShowing ) {
+		CG_DrawNotify(voiceMenuOpen);
+	}
 }
 
 /*
