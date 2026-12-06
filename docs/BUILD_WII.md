@@ -11,7 +11,10 @@ short tail of link errors and boot bugs; the logging is there to find them.
 * devkitPro with `devkitPPC`, `wii-dev` (libogc, libfat, libasnd). Build from
   the devkitPro shell (MSYS2 on Windows, or a shell with `DEVKITPRO` and
   `DEVKITPPC` exported on Linux/macOS). No portlibs are needed: zlib, jpeg
-  and FreeType come from `engine/code`.
+  and FreeType come from `engine/code`. The Windows installer sets
+  `DEVKITPRO=/opt/devkitpro`, which only its own MSYS2 shell can see; in Git
+  Bash or a separate MSYS2 (a `MINGW64` prompt), first run
+  `export DEVKITPRO=/c/devkitPro DEVKITPPC=/c/devkitPro/devkitPPC`.
 * A host C compiler and `make` for the QVM tools (`game/`), plus `zip`.
 * Dolphin for iteration, and an RVL-001 Wii (the model with GameCube ports)
   running the Homebrew Channel for real testing.

@@ -46,6 +46,14 @@ else
   ifeq ($(strip $(DEVKITPPC)),)
     $(error DEVKITPPC is not set; run from the devkitPro shell)
   endif
+  # The devkitPro installer sets DEVKITPRO=/opt/devkitpro for Windows, a path
+  # only its own MSYS2 shell mounts (onto C:\devkitPro).
+  ifeq ($(wildcard $(DEVKITPPC)/wii_rules),)
+    $(error $(DEVKITPPC)/wii_rules not found. In Git Bash or another MSYS2 \
+      shell run: export DEVKITPRO=/c/devkitPro DEVKITPPC=/c/devkitPro/devkitPPC \
+      (or use the devkitPro MSys2 shell). If C:/devkitPro/devkitPPC/wii_rules \
+      is missing too, install devkitPro with Wii development (wii-dev))
+  endif
   include $(DEVKITPPC)/wii_rules
   EXTRA_INC :=
   BUILD    := build-wii
@@ -176,15 +184,16 @@ OPTIONS := $(WII_VM_NATIVE) $(WII_MAXFPS) $(WII_GX_PROFILE) $(WII_GAMEDIR) $(WII
 ifneq ($(filter-out clean,$(MAKECMDGOALS))$(if $(MAKECMDGOALS),,all),)
   $(shell mkdir -p $(BUILD) && { [ "$$(cat $(OPTIONS_STAMP) 2>/dev/null)" = "$(OPTIONS)" ] || echo "$(OPTIONS)" > $(OPTIONS_STAMP); })
 endif
-$(OPTIONS_STAMP): ;
-$(OBJS): $(OPTIONS_STAMP)
-
 #---------------------------------------------------------------------------
 # Rules
 #---------------------------------------------------------------------------
 .PHONY: all dol debug check check-debug clean
 
 all: dol
+
+# After all: the first rule in the file is what a plain "make" builds.
+$(OPTIONS_STAMP): ;
+$(OBJS): $(OPTIONS_STAMP)
 
 dol: $(BUILD)/$(TARGET).dol
 debug: $(BUILD)/$(TARGET).dol
