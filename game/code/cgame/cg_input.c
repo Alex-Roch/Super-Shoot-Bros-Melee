@@ -429,6 +429,11 @@ void CG_AdjustAngles( localPlayer_t *player, clientInput_t *ci ) {
 		speed = 0.001 * cg.frametime;
 	}
 
+	// slow stick and key turning while zoomed, as CG_MouseMove does for the mouse
+	if ( player->zoomed && player->zoomSensitivity > 0 ) {
+		speed *= player->zoomSensitivity;
+	}
+
 	if ( !ci->in_strafe.active ) {
 		CL_KeyStateSeparate (player, &ci->in_right, &digital, &analog);
 		player->viewangles[YAW] -= speed*cg_yawspeed[localPlayerNum].value * digital;

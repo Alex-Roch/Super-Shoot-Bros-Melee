@@ -658,7 +658,12 @@ typedef struct {
 	vec3_t		kick_angles;	// weapon kicks
 	vec3_t		kick_origin;
 
-	qboolean	renderingThirdPerson;		// during deaths, chasecams, etc
+	qboolean	renderingThirdPerson;		// false only for free-flying spectators
+
+	// over-the-shoulder camera state
+	float		cameraRange;		// current camera distance from the pivot, eased back out after walls
+	int			cameraRangeTime;	// cg.time cameraRange was last updated, 0 = not yet
+	qboolean	hideOwnModel;		// camera is too close to the player, only draw own model in mirrors
 
 	// first person gun flash origin
 	vec3_t		flashOrigin;
@@ -1484,8 +1489,13 @@ extern	vmCvar_t		cg_teampref[MAX_SPLITVIEW];
 extern	vmCvar_t		cg_autoswitch[MAX_SPLITVIEW];
 extern	vmCvar_t		cg_cyclePastGauntlet[MAX_SPLITVIEW];
 extern	vmCvar_t		cg_drawGun[MAX_SPLITVIEW];
-extern	vmCvar_t		cg_thirdPerson[MAX_SPLITVIEW];
 extern	vmCvar_t		cg_thirdPersonRange[MAX_SPLITVIEW];
+extern	vmCvar_t		cg_thirdPersonSide[MAX_SPLITVIEW];
+extern	vmCvar_t		cg_thirdPersonZoomRange[MAX_SPLITVIEW];
+extern	vmCvar_t		cg_thirdPersonZoomSide[MAX_SPLITVIEW];
+extern	vmCvar_t		cg_thirdPersonZoomHeight[MAX_SPLITVIEW];
+extern	vmCvar_t		cg_thirdPersonHideDist;
+extern	vmCvar_t		cg_crosshairMinDist;
 extern	vmCvar_t		cg_thirdPersonAngle[MAX_SPLITVIEW];
 extern	vmCvar_t		cg_thirdPersonHeight[MAX_SPLITVIEW];
 extern	vmCvar_t		cg_thirdPersonSmooth[MAX_SPLITVIEW];
@@ -1568,6 +1578,7 @@ void CG_TestModelNextSkin_f (void);
 void CG_TestModelPrevSkin_f (void);
 void CG_ZoomUp_f( int localPlayerNum );
 void CG_ZoomDown_f( int localPlayerNum );
+float CG_ZoomFraction( void );
 void CG_AddBufferedSound( sfxHandle_t sfx);
 void CG_StepOffset( vec3_t vieworg );
 

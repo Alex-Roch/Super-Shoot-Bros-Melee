@@ -1919,7 +1919,7 @@ static void CG_TrailItem( centity_t *cent, qhandle_t hModel ) {
 	AnglesToAxis( angles, ent.axis );
 
 	if (cent->currentState.playerNum == cg.cur_lc->predictedPlayerState.playerNum
-		&& cg_thirdPerson[cg.cur_localPlayerNum].integer)
+		&& cg.cur_lc->renderingThirdPerson)
 	{
 		// flag blocks view in third person, so only draw in mirrors
 		ent.renderfx |= RF_ONLY_MIRROR;
@@ -2227,7 +2227,7 @@ static void CG_PlayerSprites( centity_t *cent, const refEntity_t *parent ) {
 		// current player's team sprite should only be shown in mirrors
 		friendFlags = RF_ONLY_MIRROR;
 
-		if ( !cg.cur_lc->renderingThirdPerson ) {
+		if ( !cg.cur_lc->renderingThirdPerson || cg.cur_lc->hideOwnModel ) {
 			thirdPersonFlags = RF_ONLY_MIRROR;
 		} else {
 			thirdPersonFlags = 0;
@@ -2620,7 +2620,8 @@ void CG_Player( centity_t *cent ) {
 			CG_StepOffset( cent->lerpOrigin );
 		}
 
-		if (!cg.cur_lc->renderingThirdPerson) {
+		if ( !cg.cur_lc->renderingThirdPerson || cg.cur_lc->hideOwnModel ) {
+			// camera inside or right behind the head: only draw in mirrors
 			renderfx = RF_ONLY_MIRROR;
 		} else {
 			if (cg_cameraMode.integer) {

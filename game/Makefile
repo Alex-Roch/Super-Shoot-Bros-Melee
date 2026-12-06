@@ -1547,6 +1547,13 @@ ifeq ($(USE_GIT),1)
   $(GITVERVMOBJ) : .git
 endif
 
+# q3lcc writes no dependency files, so the QVM objects would not be rebuilt
+# when a header changes, leaving files compiled against an old struct layout
+# in the same QVM. Rebuild every QVM object when any shared header changes.
+QVM_HEADERS = $(wildcard $(CMDIR)/*.h $(BLIBDIR)/*.h $(GDIR)/*.h $(CGDIR)/*.h \
+  $(UIDIR)/*.h $(Q3UIDIR)/*.h $(MOUNT_DIR)/client/*.h $(MOUNT_DIR)/renderercommon/*.h)
+$(Q3CGVMOBJ) $(Q3GVMOBJ) $(MPCGVMOBJ) $(MPGVMOBJ): $(QVM_HEADERS)
+
 
 #############################################################################
 ## GAME MODULE RULES

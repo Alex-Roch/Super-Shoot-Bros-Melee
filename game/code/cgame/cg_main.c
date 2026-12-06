@@ -324,8 +324,13 @@ vmCvar_t	cg_teampref[MAX_SPLITVIEW];
 vmCvar_t	cg_autoswitch[MAX_SPLITVIEW];
 vmCvar_t	cg_cyclePastGauntlet[MAX_SPLITVIEW];
 vmCvar_t	cg_drawGun[MAX_SPLITVIEW];
-vmCvar_t	cg_thirdPerson[MAX_SPLITVIEW];
 vmCvar_t	cg_thirdPersonRange[MAX_SPLITVIEW];
+vmCvar_t	cg_thirdPersonSide[MAX_SPLITVIEW];
+vmCvar_t	cg_thirdPersonZoomRange[MAX_SPLITVIEW];
+vmCvar_t	cg_thirdPersonZoomSide[MAX_SPLITVIEW];
+vmCvar_t	cg_thirdPersonZoomHeight[MAX_SPLITVIEW];
+vmCvar_t	cg_thirdPersonHideDist;
+vmCvar_t	cg_crosshairMinDist;
 vmCvar_t	cg_thirdPersonAngle[MAX_SPLITVIEW];
 vmCvar_t	cg_thirdPersonHeight[MAX_SPLITVIEW];
 vmCvar_t	cg_thirdPersonSmooth[MAX_SPLITVIEW];
@@ -369,7 +374,9 @@ static cvarTable_t cgameCvarTable[] = {
 	{ &cg_dedicated, "dedicated", "0", 0, RANGE_ALL },
 
 	{ &cg_ignore, "cg_ignore", "0", 0, RANGE_ALL },	// used for debugging
-	{ &cg_zoomFov, "cg_zoomfov", "22.5", CVAR_ARCHIVE, RANGE_FLOAT(1, 160) },
+	{ &cg_zoomFov, "cg_zoomfov", "50", CVAR_ARCHIVE, RANGE_FLOAT(1, 160) },
+	{ &cg_thirdPersonHideDist, "cg_thirdPersonHideDist", "20", 0, RANGE_FLOAT( 0, 64 ) },
+	{ &cg_crosshairMinDist, "cg_crosshairMinDist", "64", 0, RANGE_FLOAT( 0, 512 ) },
 	{ &cg_fov, "cg_fov", "90", CVAR_ARCHIVE, RANGE_FLOAT(1, 160) },
 	{ &cg_weaponFov, "cg_weaponFov", "90", CVAR_ARCHIVE, RANGE_FLOAT( 0, 160 ) },
 	{ &cg_viewsize, "cg_viewsize", "100", CVAR_ARCHIVE, RANGE_INT( 30, 100 ) },
@@ -550,10 +557,15 @@ static userCvarTable_t userCvarTable[] = {
 	{ cg_autoswitch, "cg_autoswitch", "1", CVAR_ARCHIVE, RANGE_BOOL },
 	{ cg_cyclePastGauntlet, "cg_cyclePastGauntlet", "1", CVAR_ARCHIVE, RANGE_BOOL },
 	{ cg_drawGun, "cg_drawGun", "1", CVAR_ARCHIVE, RANGE_INT(0, 3) },
-	{ cg_thirdPerson, "cg_thirdPerson", "0", 0, RANGE_BOOL },
-	{ cg_thirdPersonRange, "cg_thirdPersonRange", "40", CVAR_CHEAT, RANGE_ALL },
-	{ cg_thirdPersonAngle, "cg_thirdPersonAngle", "0", CVAR_CHEAT, RANGE_ALL },
-	{ cg_thirdPersonHeight, "cg_thirdPersonHeight", "24", 0, RANGE_INT( 0, 32 ) },
+	// The game is third person only: there is no cg_thirdPerson switch. These shape the
+	// over-the-shoulder camera of each seat (CG_OffsetShoulderView).
+	{ cg_thirdPersonRange, "cg_thirdPersonRange", "80", CVAR_ARCHIVE, RANGE_FLOAT( 16, 256 ) },
+	{ cg_thirdPersonAngle, "cg_thirdPersonAngle", "0", 0, RANGE_ALL },
+	{ cg_thirdPersonHeight, "cg_thirdPersonHeight", "8", CVAR_ARCHIVE, RANGE_INT( 0, 32 ) },
+	{ cg_thirdPersonSide, "cg_thirdPersonSide", "18", CVAR_ARCHIVE, RANGE_FLOAT( -64, 64 ) },
+	{ cg_thirdPersonZoomRange, "cg_thirdPersonZoomRange", "32", CVAR_ARCHIVE, RANGE_FLOAT( 16, 256 ) },
+	{ cg_thirdPersonZoomSide, "cg_thirdPersonZoomSide", "14", CVAR_ARCHIVE, RANGE_FLOAT( -64, 64 ) },
+	{ cg_thirdPersonZoomHeight, "cg_thirdPersonZoomHeight", "0", CVAR_ARCHIVE, RANGE_INT( 0, 32 ) },
 	{ cg_thirdPersonSmooth, "cg_thirdPersonSmooth", "0", 0, RANGE_ALL }, // this cvar exists because it's behavior is too buggy to enable by default
 
 #ifdef MISSIONPACK_HUD

@@ -1993,8 +1993,15 @@ static void CG_DrawCrosshair3D(void)
 /*
 =================
 CG_DrawThirdPersonCrosshair
+
+Shots are fired from the eye, not from the offset camera, so the crosshair
+is a sprite placed where a trace from the eye along the aim direction lands:
+it always marks the true impact point. RF_DEPTHHACK | RF_CROSSHAIR draws it
+over the world.
 =================
 */
+#define CROSSHAIR_TRACE_DIST	8192	// how far the eye trace looks for a surface
+#define CROSSHAIR_MAX_DIST		2048	// keep the sprite inside the far clip plane
 static void CG_DrawThirdPersonCrosshair(void)
 {
 	float		w;
@@ -2005,7 +2012,7 @@ static void CG_DrawThirdPersonCrosshair(void)
 	vec4_t hcolor;
 	trace_t trace;
 	vec3_t endpos, distToScreen;
-	float maxdist, xmax;
+	float dist, xmax;
 	refEntity_t ent;
 
 	if ( !cg_drawCrosshair.integer ) {
@@ -2016,7 +2023,8 @@ static void CG_DrawThirdPersonCrosshair(void)
 		return;
 	}
 
-	if ( !cg.cur_lc->renderingThirdPerson || !cg_thirdPerson[cg.cur_localPlayerNum].integer ) {
+	if ( !cg.cur_lc->renderingThirdPerson || cg.cur_lc->cameraOrbit
+		|| cg.cur_ps->stats[STAT_HEALTH] <= 0 || cg.cur_ps->pm_type == PM_INTERMISSION ) {
 		return;
 	}
 
@@ -2042,11 +2050,27 @@ static void CG_DrawThirdPersonCrosshair(void)
 	}
 	hShader = cgs.media.crosshairShader[ ca % NUM_CROSSHAIRS ];
 
+	// In splitscreen make crosshair normal [non-splitscreen] size, as CG_DrawCrosshair does
+	if ( cg.numViewports > 1 ) {
+		w *= 2.0f;
+	}
+
 	xmax = tan(cg.refdef.fov_x * M_PI / 360.0f);
-	// We are going to trace to the next shootable object and place the crosshair in front of it.
-	maxdist = cgs.glconfig.vidWidth / (2 * xmax);
-	VectorMA(cg.firstPersonViewOrg, maxdist, cg.firstPersonViewAxis[0], endpos);
-	CG_Trace(&trace, cg.firstPersonViewOrg, NULL, NULL, endpos, 0, MASK_SHOT);
+
+	// trace from the eye along the aim, as the server does, skipping our own body
+	VectorMA(cg.firstPersonViewOrg, CROSSHAIR_TRACE_DIST, cg.firstPersonViewAxis[0], endpos);
+	CG_Trace(&trace, cg.firstPersonViewOrg, NULL, NULL, endpos, cg.cur_ps->playerNum, MASK_SHOT);
+
+	// Stay on the line of fire, but keep the sprite from jumping towards the
+	// camera when the player stands against a wall, and inside the far plane.
+	dist = trace.fraction * CROSSHAIR_TRACE_DIST;
+	if ( dist < cg_crosshairMinDist.value ) {
+		dist = cg_crosshairMinDist.value;
+	}
+	if ( dist > CROSSHAIR_MAX_DIST ) {
+		dist = CROSSHAIR_MAX_DIST;
+	}
+	VectorMA(cg.firstPersonViewOrg, dist, cg.firstPersonViewAxis[0], trace.endpos);
 
 	memset(&ent, 0, sizeof(ent));
 	ent.reType = RT_SPRITE;
@@ -2078,8 +2102,14 @@ static void CG_ScanForCrosshairEntity( void ) {
 	vec3_t		start, end;
 	int			content;
 
-	VectorCopy( cg.refdef.vieworg, start );
-	VectorMA( start, 131072, cg.refdef.viewaxis[0], end );
+	// scan along the line of fire (from the eye), not from the offset camera
+	if ( cg.cur_lc->renderingThirdPerson ) {
+		VectorCopy( cg.firstPersonViewOrg, start );
+		VectorMA( start, 131072, cg.firstPersonViewAxis[0], end );
+	} else {
+		VectorCopy( cg.refdef.vieworg, start );
+		VectorMA( start, 131072, cg.refdef.viewaxis[0], end );
+	}
 
 	CG_Trace( &trace, start, vec3_origin, vec3_origin, end, 
 		cg.cur_ps->playerNum, CONTENTS_SOLID|CONTENTS_BODY );
@@ -2120,7 +2150,8 @@ static void CG_DrawCrosshairNames( void ) {
 	if ( !cg_drawCrosshairNames.integer ) {
 		return;
 	}
-	if ( cg.cur_lc->renderingThirdPerson ) {
+	if ( cg.cur_lc->renderingThirdPerson
+		&& ( cg.cur_lc->cameraOrbit || cg.cur_ps->stats[STAT_HEALTH] <= 0 ) ) {
 		return;
 	}
 
