@@ -1,0 +1,38 @@
+{
+	"name": "gamecube",
+	"longname": "GameCube",
+	"order": 0,
+	"type": "ffa team",
+
+	"obj": "gamecube.obj",
+	"up": "y",
+	"scale": 144,
+
+	"uv_fallback": {
+		"mesh0074mat": [0.75, 0.75],
+		"mesh0068mat": [0.02, 0.02]
+	},
+
+	"spawns": 8,
+	"edge_margin": 96,
+	"items": [
+		{ "classname": "weapon_rocketlauncher", "center": true },
+		{ "classname": "weapon_shotgun" },
+		{ "classname": "weapon_plasmagun" },
+		{ "classname": "weapon_railgun" },
+		{ "classname": "weapon_grenadelauncher" },
+		{ "classname": "item_armor_combat" },
+		{ "classname": "item_health", "count": 4 },
+		{ "classname": "item_armor_shard", "count": 3 },
+		{ "classname": "ammo_rockets", "count": 2 },
+		{ "classname": "ammo_shells" },
+		{ "classname": "ammo_cells" },
+		{ "classname": "ammo_slugs" },
+		{ "classname": "ammo_grenades" }
+	],
+
+	"light": { "sun_dir": [-0.4, -0.5, 0.77], "sun": 0.55, "sky": 0.15, "ambient": 0.5 },
+
+	"kill_depth": 256,
+	"backdrop": { "top": [40, 30, 80], "horizon": [120, 100, 170], "bottom": [12, 10, 28], "half_size": 4096 }
+}

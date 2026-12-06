@@ -8,8 +8,9 @@
 #    then bspc -bsp2aas for bots. Work files go to build/content/work/, the
 #    .bsp and .aas to build/content/out/maps/.
 # 2. Zips the files the game loads from content/ and build/content/out/ into
-#    build/content/zz-newgame-content.pk3. Sources (.map, .blend, .xcf, .psd,
-#    .ase, .obj, .md, ...) stay out.
+#    build/content/zz-newgame-content.pk3 with zip, else Python 3, else
+#    Windows' tar.exe. Sources (.map, .blend, .xcf, .psd, .ase, .obj, .md,
+#    ...) stay out.
 # 3. Runs check_assets.py on the pk3. Errors fail the build; warnings do not.
 #
 # Options:
@@ -25,6 +26,8 @@
 #   Q3MAP2_FS       extra q3map2 search paths, e.g. "-fs_basepath /games/quake3"
 #                   to compile a blockout against stock textures
 #   SAMPLESIZE      lightmap sample size (default 32; larger = fewer lightmaps)
+#   WINTAR          a bsdtar to pack with when there is no zip or Python
+#                   (default: tar.exe in %SYSTEMROOT%\System32 on Windows)
 set -euo pipefail
 
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
@@ -48,7 +51,7 @@ while [ $# -gt 0 ]; do
 		--no-maps) MAPS=0; shift;;
 		--no-check) CHECK=0; shift;;
 		--runtime) RUNTIME+=("$2"); shift 2;;
-		*) sed -n '2,31p' "$0"; exit 1;;
+		*) sed -n '2,30p' "$0"; exit 1;;
 	esac
 done
 
@@ -111,15 +114,78 @@ if [ -z "$src_files$out_files" ]; then
 	rm -f "$PK3"
 	exit 0
 fi
+# a Python that runs (Windows has python3 stubs that only open the Store)
+find_python() {
+	local p
+	for p in python3 python py; do
+		if command -v "$p" >/dev/null 2>&1 && "$p" -c 'import zipfile' >/dev/null 2>&1; then
+			echo "$p"; return
+		fi
+	done
+}
+PY=$(find_python)
+# Windows 10 and 11 ship bsdtar as tar.exe, which can write zip files
+WINTAR=${WINTAR:-}
+if [ -z "$WINTAR" ] && command -v cygpath >/dev/null 2>&1; then
+	t="$(cygpath -u "${SYSTEMROOT:-C:\\Windows}")/System32/tar.exe"
+	[ -x "$t" ] && WINTAR=$t
+fi
+# a path a native Windows program understands (unchanged elsewhere)
+native() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
+
+# the archive names: one list per source directory, without the leading ./
+src_list=$(printf '%s\n' "$src_files" | sed -n 's|^\./||p')
+out_list=$(printf '%s\n' "$out_files" | sed -n 's|^\./||p')
+nfiles=$(printf '%s\n%s\n' "$src_list" "$out_list" | grep -c . || true)
+
 rm -f "$PK3.tmp"
-[ -z "$src_files" ] || ( cd "$SRC" && printf '%s\n' "$src_files" | zip -q -X -9 "$PK3.tmp" -@ )
-[ -z "$out_files" ] || ( cd "$COMPILED" && printf '%s\n' "$out_files" | zip -q -X -9 "$PK3.tmp" -@ )
+if command -v zip >/dev/null 2>&1; then
+	[ -z "$src_list" ] || ( cd "$SRC" && printf '%s\n' "$src_list" | zip -q -X -9 "$PK3.tmp" -@ )
+	[ -z "$out_list" ] || ( cd "$COMPILED" && printf '%s\n' "$out_list" | zip -q -X -9 "$PK3.tmp" -@ )
+elif [ -n "$PY" ]; then
+	# Python's zipfile, run in each directory with the names on stdin
+	pyzip() {
+		"$PY" -c 'import sys, zipfile
+z = zipfile.ZipFile(sys.argv[1], "a", zipfile.ZIP_DEFLATED)
+for line in sys.stdin:
+    f = line.rstrip("\r\n")
+    if f:
+        z.write(f, f)
+z.close()' "$(native "$1")"
+	}
+	[ -z "$src_list" ] || ( cd "$SRC" && printf '%s\n' "$src_list" | pyzip "$PK3.tmp" )
+	[ -z "$out_list" ] || ( cd "$COMPILED" && printf '%s\n' "$out_list" | pyzip "$PK3.tmp" )
+elif [ -n "$WINTAR" ]; then
+	# one run over a name list; a "-C" line changes directory for the names after it
+	list=$OUT/pk3-files.txt
+	{
+		[ -z "$src_list" ] || { echo -C; native "$SRC"; printf '%s\n' "$src_list"; }
+		[ -z "$out_list" ] || { echo -C; native "$COMPILED"; printf '%s\n' "$out_list"; }
+	} > "$list"
+	"$WINTAR" -c --format zip -f "$(native "$PK3.tmp")" -T "$(native "$list")"
+	rm -f "$list"
+else
+	echo "packaging content/ needs zip, Python 3, or Windows' tar.exe, and none was found. Either:"
+	echo "  - install Python 3 (python.org; tick \"Add python.exe to PATH\"), or"
+	echo "  - install zip (Debian/Ubuntu: sudo apt install zip; MSYS2: pacman -S zip)"
+	exit 1
+fi
+# whatever wrote it, the archive must hold every file
+if [ -n "$PY" ]; then
+	got=$("$PY" -c 'import sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); print(len(z.namelist()) if z.testzip() is None else -1)' "$(native "$PK3.tmp")")
+elif command -v unzip >/dev/null 2>&1; then
+	got=$(unzip -Z1 "$PK3.tmp" | grep -c . || true)
+elif [ -n "$WINTAR" ]; then
+	got=$("$WINTAR" -t -f "$(native "$PK3.tmp")" | grep -c . || true)
+else
+	got=$nfiles
+fi
+[ "$got" = "$nfiles" ] || { echo "packaging failed: $PK3.tmp holds $got files, expected $nfiles"; exit 1; }
 mv "$PK3.tmp" "$PK3"
-echo "wrote $PK3 ($(unzip -Z1 "$PK3" | wc -l | tr -d ' ') files, $(( $(wc -c < "$PK3") / 1024 )) KB)"
+echo "wrote $PK3 ($nfiles files, $(( $(wc -c < "$PK3") / 1024 )) KB)"
 
 # ---- 3. check ----
 if [ $CHECK = 1 ]; then
-	PY=$(command -v python3 || command -v python || true)
 	if [ -z "$PY" ]; then
 		echo "python3 not found; skipping tools/content/check_assets.py"
 	else

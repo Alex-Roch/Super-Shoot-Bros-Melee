@@ -15,7 +15,10 @@ short tail of link errors and boot bugs; the logging is there to find them.
   `DEVKITPRO=/opt/devkitpro`, which only its own MSYS2 shell can see; in Git
   Bash or a separate MSYS2 (a `MINGW64` prompt), first run
   `export DEVKITPRO=/c/devkitPro DEVKITPPC=/c/devkitPro/devkitPPC`.
-* A host C compiler and `make` for the QVM tools (`game/`), plus `zip`.
+* A host C compiler and `make` for the QVM tools (`game/`).
+* For `stage_card.sh` to pack the game's own maps (`content/`) into a pk3:
+  `zip`, Python 3, or on Windows 10 and 11 the built-in `tar.exe`, which it
+  uses when the other two are missing (Git Bash has no `zip`).
 * Dolphin for iteration, and an RVL-001 Wii (the model with GameCube ports)
   running the Homebrew Channel for real testing.
 
@@ -106,7 +109,7 @@ manual layout:
 <dev>:/newgame/baseq3/vm/mint-cgame.qvm
 <dev>:/newgame/baseq3/vm/mint-game.qvm
 <dev>:/newgame/baseq3/wii.cfg          from data/wii.cfg (binds for four seats)
-<dev>:/newgame/baseq3/zz-newgame-content.pk3  the game's own maps and art, from make content (docs/CONTENT.md)
+<dev>:/newgame/baseq3/zz-newgame-content.pk3  the game's own maps and art, packed from content/ (docs/CONTENT.md)
 <dev>:/newgame/baseq3/mint-game.settings  from spearmint-patch-data/baseq3 (plus its scripts/ and models/)
 <dev>:/newgame/baseq3/<fallback-data contents>   from spearmint-patch-data/fallback-data
 <dev>:/newgame/fonts/*.ttf             from spearmint-patch-data/fonts

@@ -9,7 +9,10 @@ make content
 ```
 
 compiles the maps and packs the shippable files into
-`build/content/zz-newgame-content.pk3`, then checks them. Source files
+`build/content/zz-newgame-content.pk3`, then checks them.
+`tools/wii/stage_card.sh` packs this folder itself on every run.
+Maps made from a 3D model with `tools/content/obj2bsp.py` (sources in
+`mapsrc/`) are committed here as `.bsp`. Source files
 (`.map`, `.blend`, `.xcf`, `.psd`, `.ase`, notes like this one) can sit
 beside the assets; they are not packed.
 

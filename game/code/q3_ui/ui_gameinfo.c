@@ -167,6 +167,27 @@ static void UI_LoadArenasFromFile( char *filename ) {
 
 /*
 ===============
+UI_ArenaOrderBefore
+
+True when arena a goes before arena b: only arenas with an "order" key are
+moved, ahead of those without one, by ascending order.
+===============
+*/
+static qboolean UI_ArenaOrderBefore( const char *a, const char *b ) {
+	const char	*oa = Info_ValueForKey( a, "order" );
+	const char	*ob = Info_ValueForKey( b, "order" );
+
+	if ( !*oa ) {
+		return qfalse;
+	}
+	if ( !*ob ) {
+		return qtrue;
+	}
+	return atoi( oa ) < atoi( ob );
+}
+
+/*
+===============
 UI_LoadArenas
 ===============
 */
@@ -201,7 +222,19 @@ static void UI_LoadArenas( void ) {
 	Com_DPrintf("%i arenas parsed\n", ui_numArenas);
 	if (outOfMemory) trap_Print(S_COLOR_YELLOW"WARNING: not enough memory in pool to load all arenas\n");
 
-	// arenas are numbered in load order
+	// The game's own maps set "order" in their .arena files: they come first,
+	// lowest order first, and the rest (the base game's) keep load order.
+	// The Stage screen starts on the first one.
+	for( i = 1; i < ui_numArenas; i++ ) {
+		char	*info = ui_arenaInfos[i];
+
+		for( n = i; n > 0 && UI_ArenaOrderBefore( info, ui_arenaInfos[n - 1] ); n-- ) {
+			ui_arenaInfos[n] = ui_arenaInfos[n - 1];
+		}
+		ui_arenaInfos[n] = info;
+	}
+
+	// arenas are numbered in their final order
 	for( n = 0; n < ui_numArenas; n++ ) {
 		Info_SetValueForKey( ui_arenaInfos[n], "num", va( "%i", n ) );
 	}

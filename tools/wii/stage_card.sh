@@ -40,7 +40,7 @@
 #   <card>/newgame/baseq3/pak*.pk3                 (copied)
 #   <card>/newgame/baseq3/vm/mint-cgame.qvm, mint-game.qvm
 #   <card>/newgame/baseq3/wii.cfg
-#   <card>/newgame/baseq3/zz-newgame-content.pk3   (from make content, if built)
+#   <card>/newgame/baseq3/zz-newgame-content.pk3   (content/, packaged each run)
 #   <card>/newgame/baseq3/<spearmint-patch-data/baseq3 contents>
 #   <card>/newgame/baseq3/<spearmint-patch-data/fallback-data contents>
 #   <card>/newgame/fonts/*.ttf
@@ -183,6 +183,16 @@ fail=0
 [ -d "$CARD" ] || { echo "card root $CARD does not exist"; fail=1; }
 [ $fail = 0 ] || exit 1
 
+# the game's own maps, characters and art (docs/CONTENT.md), packaged fresh
+# from content/ each time so a pull never stages an old pk3. Maps made with
+# obj2bsp.py are committed as .bsp, so this needs only zip or Python.
+CONTENT_PK3=$REPO/build/content/zz-newgame-content.pk3
+if [ -d "$REPO/content" ]; then
+	echo "packaging content/ (tools/content/build.sh --no-maps --no-check)"
+	"$REPO/tools/content/build.sh" --no-maps --no-check \
+		|| { echo "could not package content/; the game's own maps would be missing, so stopping"; exit 1; }
+fi
+
 # ---- is this the build you think it is? ----
 if [ "$(printf '%s\n' "$QVMS" | wc -l)" -gt 1 ]; then
 	echo "note: several QVM builds; using the newest, $QVMDIR"
@@ -264,15 +274,13 @@ fi
 echo "copying config"
 cp -v "$REPO/data/wii.cfg" "$DATA/$GAME/wii.cfg"
 
-# the game's own maps, characters and art (docs/CONTENT.md); "zz" sorts it
-# after the stock paks so its files win
-CONTENT_PK3=$REPO/build/content/zz-newgame-content.pk3
+# "zz" sorts the content pk3 after the stock paks so its files win
 if [ -f "$CONTENT_PK3" ]; then
 	echo "copying content"
 	cp -v "$CONTENT_PK3" "$DATA/$GAME/"
 else
 	rm -f "$DATA/$GAME/zz-newgame-content.pk3"
-	echo "no $CONTENT_PK3 (run: make content); staging stock data only"
+	echo "content/ has no game files yet; staging stock data only"
 fi
 
 echo "copying spearmint-patch-data ($GAME, fallback-data, fonts)"

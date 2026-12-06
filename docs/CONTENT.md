@@ -27,6 +27,11 @@ make content
 
 Then stage the card as usual (`docs/BUILD_WII.md`, section 4), or copy the
 pk3 into a desktop run directory's game folder to test there.
+`tools/wii/stage_card.sh` packs `content/` itself on every run (without
+compiling `.map` files), so maps that are committed as `.bsp`, such as the
+ones `obj2bsp.py` makes, need no `make content` before staging. Packing
+uses the first of `zip`, Python 3 or Windows' own `tar.exe` that it finds,
+so Git Bash on Windows 10 or 11 needs nothing extra.
 
 ## 2. The content tree
 
@@ -89,6 +94,65 @@ Two routes, as in `FEATURE_PLAN.md` item 2:
   on; do not rely on q3map2's automatic clipping. Decimate and merge
   materials in Blender first. The mesh is baked into the BSP, so the
   `.ase`/`.obj` is not shipped.
+* **A whole model as the stage** (no editor, no q3map2): `obj2bsp.py`
+  turns a textured OBJ into a floating stage (next section). The model
+  itself is the floor and the collision. This is how `gamecube` is made.
+
+### Maps from a 3D model
+
+```bash
+tools/content/obj2bsp.py mapsrc/<map>
+```
+
+`mapsrc/<map>/` holds the model (`.obj`, `.mtl`, the textures the `.mtl`
+names) and a `map.json`. The tool writes `content/maps/<map>.bsp`,
+`content/textures/<map>/*.png` and `content/scripts/<map>.arena`; commit
+them with the sources, since the card is staged from `content/`. Then make
+the levelshot (Registering, step 2). It needs Python 3 with numpy and
+Pillow (`pip install numpy pillow`).
+
+What it builds: the model scaled and stood on its base, floating over a
+`trigger_hurt` kill floor, inside a gradient backdrop box. Lighting is
+baked into the vertex colours. Spawn points and items are placed on the
+largest flat walkable area, away from its edges, and spread out. The
+results camera looks at the stage from above one corner.
+
+How: each material's triangles are stored in chunks of 96 as Spearmint
+terrain surfaces (BSP surface type 6). The renderer draws them as vertex-lit
+triangle soup, and the collision code builds facets from the same triangles,
+so players stand on exactly what they see. Facets are solid from the front
+only: the model must be closed and face outward (the tool stops if it faces
+inward). There is no vis data and no `.aas`, so bots cannot move on these
+maps. The open stage is drawn whole in every view anyway. The asset check
+warns about the missing vis data and `.aas` on these maps; both are
+expected.
+
+`map.json` keys (`mapsrc/gamecube/map.json` is a full example):
+
+| Key | Default | Meaning |
+|---|---|---|
+| `obj` | (required) | the OBJ file in this folder |
+| `scale` | (required) | game units per model unit. A player is 56 units tall; measure the model and pick a scale that makes the top a good arena |
+| `name` | folder name | map name (`map gamecube`) |
+| `longname` | `name` | name on the Stage screen |
+| `type` | `ffa team` | modes the map appears in |
+| `order` | none | Stage screen position: arenas with an order come first, lowest first, and the first one is preselected |
+| `up` | `y` | the model's up axis, `y` (most exporters) or `z` |
+| `yaw` | 0 | turn the model about the vertical, in degrees |
+| `mtl` | from the OBJ | material library, if the OBJ does not name it |
+| `textures` | from the MTL | `{"material": "file.png"}`, to override or supply a material's texture |
+| `uv_fallback` | none | `{"material": [u, v]}`: one texture coordinate for a material whose UVs are missing or broken, to give it a single colour from its texture |
+| `max_texture` | 512 | textures are resized to a power of two no larger than this |
+| `spawns` | 8 | spawn points |
+| `edge_margin` | 96 | how far spawns and items stay from an edge |
+| `items` | none | list of `{"classname": ..., "count": n, "center": true}`; `center` puts the item at the middle of the stage |
+| `light` | sun 0.55, sky 0.15, ambient 0.5 | `sun_dir` (towards the sun), `sun`, `sky`, `ambient` |
+| `kill_depth` | 256 | how far below the stage the kill floor starts |
+| `backdrop` | purple | `top`, `horizon`, `bottom` colours (0 to 255) and `half_size` of the box |
+| `worldspawn` | none | extra worldspawn keys |
+
+Models: triangles or polygons, `v`/`vt`/`vn`, one `map_Kd` per material.
+Keep to the triangle budget below; decimate first if needed.
 
 ### Compiling
 
@@ -281,3 +345,7 @@ tools/content/build.sh --runtime /games/quake3/baseq3/pak0.pk3
 * Memory: `meminfo` on the debug DOL with four distinct characters and the
   target map is the acceptance test for both budgets above (Dolphin or
   hardware).
+* `obj2bsp.py` maps (`gamecube`) were played on the desktop build: rendering,
+  walking, jumping, item pickups, the kill floor, and four-seat splitscreen.
+  On the Wii they go through the same renderer front end and collision code.
+  They have not yet been run in Dolphin or on hardware.
