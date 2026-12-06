@@ -333,7 +333,7 @@ void UI_MatchLoad( void ) {
 	uiMatch.mode = Com_Clamp( 0, UI_NUM_MODES - 1, trap_Cvar_VariableIntegerValue( "ui_matchMode" ) );
 	uiMatch.fraglimit = Com_Clamp( 0, 999, trap_Cvar_VariableIntegerValue( "ui_matchFrags" ) );
 	uiMatch.timelimit = Com_Clamp( 0, 999, trap_Cvar_VariableIntegerValue( "ui_matchTime" ) );
-	uiMatch.bots = Com_Clamp( 0, UI_MAX_BOTS, trap_Cvar_VariableIntegerValue( "ui_matchBots" ) );
+	uiMatch.bots = Com_Clamp( 0, UI_MAX_BOTS, trap_Cvar_VariableIntegerValue( "ui_matchBotCount" ) );
 	uiMatch.botSkill = Com_Clamp( 1, 5, trap_Cvar_VariableIntegerValue( "ui_matchBotSkill" ) );
 	uiMatch.joined = ( trap_Cvar_VariableIntegerValue( "ui_matchSeats" ) | 1 ) & ( ( 1 << UI_MaxSplitView() ) - 1 );
 	trap_Cvar_VariableStringBuffer( "ui_matchMap", uiMatch.map, sizeof( uiMatch.map ) );
@@ -367,7 +367,7 @@ void UI_MatchSave( void ) {
 	trap_Cvar_SetValue( "ui_matchMode", uiMatch.mode );
 	trap_Cvar_SetValue( "ui_matchFrags", uiMatch.fraglimit );
 	trap_Cvar_SetValue( "ui_matchTime", uiMatch.timelimit );
-	trap_Cvar_SetValue( "ui_matchBots", uiMatch.bots );
+	trap_Cvar_SetValue( "ui_matchBotCount", uiMatch.bots );
 	trap_Cvar_SetValue( "ui_matchBotSkill", uiMatch.botSkill );
 	trap_Cvar_SetValue( "ui_matchSeats", uiMatch.joined );
 	trap_Cvar_SetValue( "ui_matchBlue", blue );

@@ -80,7 +80,9 @@ static cvarTable_t		cvarTable[] = {
 	{ NULL, "ui_matchMode", "0", CVAR_ARCHIVE },
 	{ NULL, "ui_matchFrags", "15", CVAR_ARCHIVE },
 	{ NULL, "ui_matchTime", "10", CVAR_ARCHIVE },
-	{ NULL, "ui_matchBots", "2", CVAR_ARCHIVE },
+	// bots added to a match; none by default, only the joined players. A new
+	// name (was ui_matchBots, default 2) so configs saved before keep no bots.
+	{ NULL, "ui_matchBotCount", "0", CVAR_ARCHIVE },
 	{ NULL, "ui_matchBotSkill", "2", CVAR_ARCHIVE },
 	{ NULL, "ui_matchSeats", "1", CVAR_ARCHIVE },
 	{ NULL, "ui_matchBlue", "10", CVAR_ARCHIVE },	// seats on the blue team, as bits
