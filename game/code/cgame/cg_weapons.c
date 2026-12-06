@@ -655,13 +655,10 @@ void CG_RegisterWeapon( int weaponNum ) {
 	Q_strcat( path, sizeof(path), "_barrel.md3" );
 	weaponInfo->barrelModel = trap_R_RegisterModel( path );
 
-	COM_StripExtension( item->world_model[0], path, sizeof(path) );
-	Q_strcat( path, sizeof(path), "_hand.md3" );
-	weaponInfo->handsModel = trap_R_RegisterModel( path );
-
-	if ( !weaponInfo->handsModel ) {
-		weaponInfo->handsModel = trap_R_RegisterModel( "models/weapons2/shotgun/shotgun_hand.md3" );
-	}
+	// The game is third person only, so the first-person _hand.md3 models are
+	// never drawn (CG_AddViewWeapon returns before using them). Not loading
+	// them saves hunk memory, and new weapons need no hand model.
+	weaponInfo->handsModel = 0;
 
 	switch ( weaponNum ) {
 	case WP_GAUNTLET:
@@ -1510,7 +1507,7 @@ void CG_DrawWeaponSelect( void ) {
 	}
 
 	x = 320 - count * 20;
-	y = 380;
+	y = 340;	// above the HUD panels
 
 	for ( i = 1 ; i < MAX_WEAPONS ; i++ ) {
 		if ( !( bits & ( 1 << i ) ) ) {

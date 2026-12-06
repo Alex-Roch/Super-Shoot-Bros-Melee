@@ -33,6 +33,10 @@ Suite 120, Rockville, Maryland 20850 USA.
 #include "../game/bg_public.h"
 #include "../client/keycodes.h"
 #include "cg_public.h"
+
+#ifndef Vector4Set
+#define Vector4Set(v,r,g,b,a)	((v)[0]=(r),(v)[1]=(g),(v)[2]=(b),(v)[3]=(a))
+#endif
 #include "cg_syscalls.h"
 
 
@@ -658,7 +662,12 @@ typedef struct {
 	vec3_t		kick_angles;	// weapon kicks
 	vec3_t		kick_origin;
 
-	qboolean	renderingThirdPerson;		// during deaths, chasecams, etc
+	qboolean	renderingThirdPerson;		// false only for free-flying spectators
+
+	// over-the-shoulder camera state
+	float		cameraRange;		// current camera distance from the pivot, eased back out after walls
+	int			cameraRangeTime;	// cg.time cameraRange was last updated, 0 = not yet
+	qboolean	hideOwnModel;		// camera is too close to the player, only draw own model in mirrors
 
 	// first person gun flash origin
 	vec3_t		flashOrigin;
@@ -709,6 +718,7 @@ typedef struct {
 	int			deferredPlayerLoading;
 	qboolean	loading;			// don't defer players at initial startup
 	qboolean	intermissionStarted;	// don't play voice rewards, because game will end shortly
+	int			resultsMenuTime;		// when the results screen opens; -1 once it has (CG_CheckResultsMenu)
 
 	// there are only one or two snapshot_t that are relevant at a time
 	int			latestSnapshotNum;	// the number of snapshots the client system has received
@@ -912,8 +922,11 @@ typedef struct {
 	qhandle_t	harvesterNeutralModel;
 #endif
 
+#ifdef MISSIONPACK_HUD
 	qhandle_t	armorModel;
+#endif
 	qhandle_t	armorIcon;
+	qhandle_t	hudAtlas;		// optional HUD art (scripts/hud.shader), 0 if absent
 
 	qhandle_t	teamStatusBar;
 
@@ -1484,8 +1497,13 @@ extern	vmCvar_t		cg_teampref[MAX_SPLITVIEW];
 extern	vmCvar_t		cg_autoswitch[MAX_SPLITVIEW];
 extern	vmCvar_t		cg_cyclePastGauntlet[MAX_SPLITVIEW];
 extern	vmCvar_t		cg_drawGun[MAX_SPLITVIEW];
-extern	vmCvar_t		cg_thirdPerson[MAX_SPLITVIEW];
 extern	vmCvar_t		cg_thirdPersonRange[MAX_SPLITVIEW];
+extern	vmCvar_t		cg_thirdPersonSide[MAX_SPLITVIEW];
+extern	vmCvar_t		cg_thirdPersonZoomRange[MAX_SPLITVIEW];
+extern	vmCvar_t		cg_thirdPersonZoomSide[MAX_SPLITVIEW];
+extern	vmCvar_t		cg_thirdPersonZoomHeight[MAX_SPLITVIEW];
+extern	vmCvar_t		cg_thirdPersonHideDist;
+extern	vmCvar_t		cg_crosshairMinDist;
 extern	vmCvar_t		cg_thirdPersonAngle[MAX_SPLITVIEW];
 extern	vmCvar_t		cg_thirdPersonHeight[MAX_SPLITVIEW];
 extern	vmCvar_t		cg_thirdPersonSmooth[MAX_SPLITVIEW];
@@ -1568,6 +1586,7 @@ void CG_TestModelNextSkin_f (void);
 void CG_TestModelPrevSkin_f (void);
 void CG_ZoomUp_f( int localPlayerNum );
 void CG_ZoomDown_f( int localPlayerNum );
+float CG_ZoomFraction( void );
 void CG_AddBufferedSound( sfxHandle_t sfx);
 void CG_StepOffset( vec3_t vieworg );
 
@@ -1891,6 +1910,8 @@ void CG_DrawInformation( void );
 // cg_scoreboard.c
 //
 qboolean CG_DrawOldScoreboard( void );
+const float *CG_HudSeatColor( int seat );
+void CG_DrawJoinViewport( void );
 void CG_DrawTourneyScoreboard( void );
 
 //

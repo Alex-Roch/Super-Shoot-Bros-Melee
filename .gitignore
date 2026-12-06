@@ -7,3 +7,11 @@ game/build/
 *.dol
 *.elf
 *.map
+
+# content pipeline (docs/CONTENT.md): build output and fetched map tools
+build/
+tools/content/bin/
+tools/content/src/
+# *.map above is for linker maps; map sources are content
+!content/maps/*.map
+__pycache__/

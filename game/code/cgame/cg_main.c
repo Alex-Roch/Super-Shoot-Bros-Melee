@@ -324,8 +324,13 @@ vmCvar_t	cg_teampref[MAX_SPLITVIEW];
 vmCvar_t	cg_autoswitch[MAX_SPLITVIEW];
 vmCvar_t	cg_cyclePastGauntlet[MAX_SPLITVIEW];
 vmCvar_t	cg_drawGun[MAX_SPLITVIEW];
-vmCvar_t	cg_thirdPerson[MAX_SPLITVIEW];
 vmCvar_t	cg_thirdPersonRange[MAX_SPLITVIEW];
+vmCvar_t	cg_thirdPersonSide[MAX_SPLITVIEW];
+vmCvar_t	cg_thirdPersonZoomRange[MAX_SPLITVIEW];
+vmCvar_t	cg_thirdPersonZoomSide[MAX_SPLITVIEW];
+vmCvar_t	cg_thirdPersonZoomHeight[MAX_SPLITVIEW];
+vmCvar_t	cg_thirdPersonHideDist;
+vmCvar_t	cg_crosshairMinDist;
 vmCvar_t	cg_thirdPersonAngle[MAX_SPLITVIEW];
 vmCvar_t	cg_thirdPersonHeight[MAX_SPLITVIEW];
 vmCvar_t	cg_thirdPersonSmooth[MAX_SPLITVIEW];
@@ -369,7 +374,9 @@ static cvarTable_t cgameCvarTable[] = {
 	{ &cg_dedicated, "dedicated", "0", 0, RANGE_ALL },
 
 	{ &cg_ignore, "cg_ignore", "0", 0, RANGE_ALL },	// used for debugging
-	{ &cg_zoomFov, "cg_zoomfov", "22.5", CVAR_ARCHIVE, RANGE_FLOAT(1, 160) },
+	{ &cg_zoomFov, "cg_zoomfov", "50", CVAR_ARCHIVE, RANGE_FLOAT(1, 160) },
+	{ &cg_thirdPersonHideDist, "cg_thirdPersonHideDist", "20", 0, RANGE_FLOAT( 0, 64 ) },
+	{ &cg_crosshairMinDist, "cg_crosshairMinDist", "64", 0, RANGE_FLOAT( 0, 512 ) },
 	{ &cg_fov, "cg_fov", "90", CVAR_ARCHIVE, RANGE_FLOAT(1, 160) },
 	{ &cg_weaponFov, "cg_weaponFov", "90", CVAR_ARCHIVE, RANGE_FLOAT( 0, 160 ) },
 	{ &cg_viewsize, "cg_viewsize", "100", CVAR_ARCHIVE, RANGE_INT( 30, 100 ) },
@@ -380,7 +387,7 @@ static cvarTable_t cgameCvarTable[] = {
 	{ &cg_drawTimer, "cg_drawTimer", "0", CVAR_ARCHIVE, RANGE_BOOL },
 	{ &cg_drawFPS, "cg_drawFPS", "0", CVAR_ARCHIVE, RANGE_BOOL },
 	{ &cg_drawSnapshot, "cg_drawSnapshot", "0", CVAR_ARCHIVE, RANGE_BOOL },
-	{ &cg_draw3dIcons, "cg_draw3dIcons", "1", CVAR_ARCHIVE, RANGE_BOOL },
+	{ &cg_draw3dIcons, "cg_draw3dIcons", "0", CVAR_ARCHIVE, RANGE_BOOL },	// 3D heads and flags cost a scene render each
 	{ &cg_drawIcons, "cg_drawIcons", "1", CVAR_ARCHIVE, RANGE_BOOL },
 	{ &cg_drawAmmoWarning, "cg_drawAmmoWarning", "1", CVAR_ARCHIVE, RANGE_BOOL },
 	{ &cg_drawAttacker, "cg_drawAttacker", "1", CVAR_ARCHIVE, RANGE_BOOL },
@@ -550,10 +557,15 @@ static userCvarTable_t userCvarTable[] = {
 	{ cg_autoswitch, "cg_autoswitch", "1", CVAR_ARCHIVE, RANGE_BOOL },
 	{ cg_cyclePastGauntlet, "cg_cyclePastGauntlet", "1", CVAR_ARCHIVE, RANGE_BOOL },
 	{ cg_drawGun, "cg_drawGun", "1", CVAR_ARCHIVE, RANGE_INT(0, 3) },
-	{ cg_thirdPerson, "cg_thirdPerson", "0", 0, RANGE_BOOL },
-	{ cg_thirdPersonRange, "cg_thirdPersonRange", "40", CVAR_CHEAT, RANGE_ALL },
-	{ cg_thirdPersonAngle, "cg_thirdPersonAngle", "0", CVAR_CHEAT, RANGE_ALL },
-	{ cg_thirdPersonHeight, "cg_thirdPersonHeight", "24", 0, RANGE_INT( 0, 32 ) },
+	// The game is third person only: there is no cg_thirdPerson switch. These shape the
+	// over-the-shoulder camera of each seat (CG_OffsetShoulderView).
+	{ cg_thirdPersonRange, "cg_thirdPersonRange", "80", CVAR_ARCHIVE, RANGE_FLOAT( 16, 256 ) },
+	{ cg_thirdPersonAngle, "cg_thirdPersonAngle", "0", 0, RANGE_ALL },
+	{ cg_thirdPersonHeight, "cg_thirdPersonHeight", "8", CVAR_ARCHIVE, RANGE_INT( 0, 32 ) },
+	{ cg_thirdPersonSide, "cg_thirdPersonSide", "18", CVAR_ARCHIVE, RANGE_FLOAT( -64, 64 ) },
+	{ cg_thirdPersonZoomRange, "cg_thirdPersonZoomRange", "32", CVAR_ARCHIVE, RANGE_FLOAT( 16, 256 ) },
+	{ cg_thirdPersonZoomSide, "cg_thirdPersonZoomSide", "14", CVAR_ARCHIVE, RANGE_FLOAT( -64, 64 ) },
+	{ cg_thirdPersonZoomHeight, "cg_thirdPersonZoomHeight", "0", CVAR_ARCHIVE, RANGE_INT( 0, 32 ) },
 	{ cg_thirdPersonSmooth, "cg_thirdPersonSmooth", "0", 0, RANGE_ALL }, // this cvar exists because it's behavior is too buggy to enable by default
 
 #ifdef MISSIONPACK_HUD
@@ -1614,8 +1626,11 @@ static void CG_RegisterGraphics( void ) {
 #endif
 	}
 
+#ifdef MISSIONPACK_HUD
 	cgs.media.armorModel = trap_R_RegisterModel( "models/powerups/armor/armor_yel.md3" );
+#endif
 	cgs.media.armorIcon  = trap_R_RegisterShaderNoMip( "icons/iconr_yellow" );
+	cgs.media.hudAtlas = trap_R_RegisterShaderNoMip( "hud/atlas" );
 
 	cgs.media.machinegunBrassModel = trap_R_RegisterModel( "models/weapons2/shells/m_shell.md3" );
 	cgs.media.shotgunBrassModel = trap_R_RegisterModel( "models/weapons2/shells/s_shell.md3" );
@@ -2858,6 +2873,38 @@ void CG_Shutdown( void ) {
 
 /*
 =================
+CG_CheckResultsMenu
+
+Opens the results screen (UIMENU_POSTGAME) a few seconds into the
+intermission, once the final scoreboard has been seen. The server waits in
+the intermission until a human is ready, and the results screen pauses it,
+so the match does not move on underneath.
+=================
+*/
+#define RESULTS_MENU_DELAY	3000
+
+static void CG_CheckResultsMenu( void ) {
+	if ( !cg.intermissionStarted ) {
+		cg.resultsMenuTime = 0;
+		return;
+	}
+	if ( cg.resultsMenuTime < 0 || trap_GetDemoState() == DS_PLAYBACK ) {
+		return;
+	}
+	if ( !cg.resultsMenuTime ) {
+		cg.resultsMenuTime = cg.time + RESULTS_MENU_DELAY;
+		return;
+	}
+	if ( cg.time < cg.resultsMenuTime ) {
+		return;
+	}
+
+	cg.resultsMenuTime = -1;
+	UI_SetActiveMenu( UIMENU_POSTGAME );
+}
+
+/*
+=================
 CG_Refresh
 
 Draw the frame
@@ -2910,6 +2957,10 @@ void CG_Refresh( int serverTime, stereoFrame_t stereoView, qboolean demoPlayback
 		CG_DrawActiveFrame( serverTime, stereoView, demoPlayback );
 	}
 
+	if ( state == CA_ACTIVE ) {
+		CG_CheckResultsMenu();
+	}
+
 	if ( ( state > CA_DISCONNECTED && state <= CA_LOADING ) || ( Key_GetCatcher() & KEYCATCH_UI ) ) {
 		if ( ui_stretch.integer ) {
 			CG_SetScreenPlacement( PLACE_STRETCH, PLACE_STRETCH );
@@ -2940,8 +2991,10 @@ static qboolean CG_BindUICommand( const char *cmd ) {
 
 	if ( !Q_stricmp( cmd, "toggleconsole" ) )
 		return qtrue;
+	// The menus read START themselves. Queuing togglemenu as well would run it
+	// next frame, after a menu closed on that press, and open the pause menu.
 	if ( !Q_stricmp( cmd, "togglemenu" ) )
-		return qtrue;
+		return !( Key_GetCatcher( ) & KEYCATCH_UI );
 
 	return qfalse;
 }
@@ -3054,6 +3107,32 @@ void Message_Key( int key, qboolean down ) {
 
 /*
 ================
+CG_DropInSeat
+
+The seat whose START key this is, if that seat has a pad but is not in the
+match yet; -1 otherwise. Seat 1 is always in the match.
+================
+*/
+static int CG_DropInSeat( int key ) {
+	int span = K_FIRST_2JOY - K_FIRST_JOY;
+	int seat;
+
+	if ( key < K_FIRST_JOY || key >= K_FIRST_JOY + span * MAX_SPLITVIEW ) {
+		return -1;
+	}
+	if ( ( key - K_FIRST_JOY ) % span != K_JOY_START - K_FIRST_JOY ) {
+		return -1;
+	}
+
+	seat = ( key - K_FIRST_JOY ) / span;
+	if ( seat == 0 || seat >= CG_MaxSplitView() || cg.localPlayers[seat].playerNum != -1 ) {
+		return -1;
+	}
+	return seat;
+}
+
+/*
+================
 CG_DistributeKeyEvent
 ================
 */
@@ -3092,6 +3171,14 @@ void CG_DistributeKeyEvent( int key, qboolean down, unsigned time, connstate_t s
 	}
 
 	keyCatcher = Key_GetCatcher();
+
+	// START on a pad whose seat is not in the match joins it, instead of
+	// running the pad's binding (togglemenu would pause the game)
+	if ( down && state == CA_ACTIVE && keyCatcher == 0 && trap_GetDemoState() != DS_PLAYBACK
+		&& CG_DropInSeat( key ) >= 0 ) {
+		trap_Cmd_ExecuteText( EXEC_INSERT, va( "%s\n", Com_LocalPlayerCvarName( CG_DropInSeat( key ), "dropin" ) ) );
+		return;
+	}
 
 	// keys can still be used for bound actions
 	if ( ( key < 128 || key == K_MOUSE1

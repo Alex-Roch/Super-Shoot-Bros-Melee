@@ -33,258 +33,143 @@ Suite 120, Rockville, Maryland 20850 USA.
 
 #ifndef MISSIONPACK_HUD
 
-#define	SCOREBOARD_X		(0)
+// The scoreboard, restyled for four-seat splitscreen (FEATURE_PLAN item 4a):
+// one flat panel per viewport with place, portrait, name and score per row.
+// Ping and time are left out: every player is on this console or a bot.
+// Rows of players sitting at this console carry their seat's colour on the
+// left, as their HUD panels do.
 
-#define SB_HEADER			86
-#define SB_TOP				(SB_HEADER+32)
-
-// Where the status bar starts, so we don't overwrite it
-#define SB_STATUSBAR		420
-
-#define SB_NORMAL_HEIGHT	40
-#define SB_INTER_HEIGHT		16 // interleaved height
-
-#define SB_MAXPLAYERS_NORMAL  ((SB_STATUSBAR - SB_TOP) / SB_NORMAL_HEIGHT)
-#define SB_MAXPLAYERS_INTER   ((SB_STATUSBAR - SB_TOP) / SB_INTER_HEIGHT - 1)
-
-// Used when interleaved
-
-
-
-#define SB_LEFT_BOTICON_X	(SCOREBOARD_X+0)
-#define SB_LEFT_HEAD_X		(SCOREBOARD_X+32)
-#define SB_RIGHT_BOTICON_X	(SCOREBOARD_X+64)
-#define SB_RIGHT_HEAD_X		(SCOREBOARD_X+96)
-// Normal
-#define SB_BOTICON_X		(SCOREBOARD_X+32)
-#define SB_HEAD_X			(SCOREBOARD_X+64)
-
-#define SB_SCORELINE_X		112
-
-#define SB_RATING_WIDTH	    (6 * BIGCHAR_WIDTH) // width 6
-#define SB_SCORE_X			(SB_SCORELINE_X + BIGCHAR_WIDTH) // width 6
-#define SB_RATING_X			(SB_SCORELINE_X + 6 * BIGCHAR_WIDTH) // width 6
-#define SB_PING_X			(SB_SCORELINE_X + 12 * BIGCHAR_WIDTH + 8) // width 5
-#define SB_TIME_X			(SB_SCORELINE_X + 17 * BIGCHAR_WIDTH + 8) // width 5
-#define SB_NAME_X			(SB_SCORELINE_X + 22 * BIGCHAR_WIDTH) // width 15
-
-// The new and improved score board
-//
-// In cases where the number of players is high, the score board heads are interleaved
-// here's the layout
-
-//
-//	0   32   80  112  144   240  320  400   <-- pixel position
-//  bot head bot head score ping time name
-//  
-//  wins/losses are drawn on bot icon now
+#define SB_X				56
+#define SB_W				528
+#define SB_TOP				104
+#define SB_BOTTOM			420		// the HUD panels start below this
+#define SB_NORMAL_HEIGHT	44		// row height when everyone fits
+#define SB_MIN_HEIGHT		26		// rows shrink to this before players are left out
+#define SB_TAB_W			10
+#define SB_TEXT_SCALE		0.55f	// of 48 virtual pixels, UI_NOSCALE
 
 static qboolean localPlayer; // true if local player has been displayed
 
+/*
+=================
+CG_ScoreboardSeat
 
-							 /*
+The splitscreen seat this player is sitting in, or -1.
+=================
+*/
+static int CG_ScoreboardSeat( int playerNum ) {
+	int i;
+
+	for ( i = 0; i < CG_MaxSplitView(); i++ ) {
+		if ( cg.localPlayers[i].playerNum == playerNum ) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+/*
 =================
 CG_DrawPlayerScore
 =================
 */
-static void CG_DrawPlayerScore( int y, score_t *score, float *color, float fade, qboolean largeFormat ) {
-	char	string[1024];
-	vec3_t	headAngles;
+static void CG_DrawPlayerScore( int y, score_t *score, int place, float fade, int lineHeight, int rowIndex ) {
+	char		string[64];
+	vec3_t		headAngles;
+	vec4_t		rowColor, textColor, tabColor;
 	playerInfo_t	*pi;
-	int iconx, headx;
-	playerState_t *ps;
+	float		scale, iconSize, textY;
+	int			seat, x;
 
 	if ( score->playerNum < 0 || score->playerNum >= cgs.maxplayers ) {
 		Com_Printf( "Bad score->playerNum: %i\n", score->playerNum );
 		return;
 	}
-	
+
 	pi = &cgs.playerinfo[score->playerNum];
-
-	iconx = SB_BOTICON_X + (SB_RATING_WIDTH / 2);
-	headx = SB_HEAD_X + (SB_RATING_WIDTH / 2);
-
-	// draw the handicap or bot skill marker (unless player has flag)
-	if ( pi->powerups & ( 1 << PW_NEUTRALFLAG ) ) {
-		if( largeFormat ) {
-			CG_DrawFlagModel( iconx, y - ( 32 - BIGCHAR_HEIGHT ) / 2, 32, 32, TEAM_FREE, qfalse );
-		}
-		else {
-			CG_DrawFlagModel( iconx, y, 16, 16, TEAM_FREE, qfalse );
-		}
-	} else if ( pi->powerups & ( 1 << PW_REDFLAG ) ) {
-		if( largeFormat ) {
-			CG_DrawFlagModel( iconx, y - ( 32 - BIGCHAR_HEIGHT ) / 2, 32, 32, TEAM_RED, qfalse );
-		}
-		else {
-			CG_DrawFlagModel( iconx, y, 16, 16, TEAM_RED, qfalse );
-		}
-	} else if ( pi->powerups & ( 1 << PW_BLUEFLAG ) ) {
-		if( largeFormat ) {
-			CG_DrawFlagModel( iconx, y - ( 32 - BIGCHAR_HEIGHT ) / 2, 32, 32, TEAM_BLUE, qfalse );
-		}
-		else {
-			CG_DrawFlagModel( iconx, y, 16, 16, TEAM_BLUE, qfalse );
-		}
-	} else {
-		if ( pi->botSkill > 0 && pi->botSkill <= 5 ) {
-			if ( cg_drawIcons.integer ) {
-				if( largeFormat ) {
-					CG_DrawPic( iconx, y - ( 32 - BIGCHAR_HEIGHT ) / 2, 32, 32, cgs.media.botSkillShaders[ pi->botSkill - 1 ] );
-				}
-				else {
-					CG_DrawPic( iconx, y, 16, 16, cgs.media.botSkillShaders[ pi->botSkill - 1 ] );
-				}
-			}
-		} else if ( pi->handicap < 100 ) {
-			Com_sprintf( string, sizeof( string ), "%i", pi->handicap );
-			if ( cgs.gametype == GT_TOURNAMENT ) {
-				CG_DrawString( iconx, y - SMALLCHAR_HEIGHT/2, string, UI_SMALLFONT|UI_NOSCALE, color );
-			}
-			else {
-				CG_DrawString( iconx, y, string, UI_SMALLFONT|UI_NOSCALE, color );
-			}
-		}
-
-		// draw the wins / losses
-		if ( cgs.gametype == GT_TOURNAMENT ) {
-			Com_sprintf( string, sizeof( string ), "%i/%i", pi->wins, pi->losses );
-			if( pi->handicap < 100 && !pi->botSkill ) {
-				CG_DrawString( iconx, y + SMALLCHAR_HEIGHT/2, string, UI_SMALLFONT|UI_NOSCALE, color );
-			}
-			else {
-				CG_DrawString( iconx, y, string, UI_SMALLFONT|UI_NOSCALE, color );
-			}
-		}
+	seat = CG_ScoreboardSeat( score->playerNum );
+	if ( cg.cur_ps && score->playerNum == cg.cur_ps->playerNum ) {
+		localPlayer = qtrue;
 	}
 
-	// draw the face
+	scale = SB_TEXT_SCALE * lineHeight / SB_NORMAL_HEIGHT;
+	iconSize = lineHeight - 6;
+	textY = y + lineHeight / 2;
+
+	// row background, a little lighter on every other row and for this viewport's player
+	if ( cg.cur_ps && score->playerNum == cg.cur_ps->playerNum ) {
+		Vector4Set( rowColor, 0.22f, 0.22f, 0.26f, 0.8f * fade );
+	} else if ( rowIndex & 1 ) {
+		Vector4Set( rowColor, 0.1f, 0.1f, 0.13f, 0.65f * fade );
+	} else {
+		Vector4Set( rowColor, 0.04f, 0.04f, 0.06f, 0.65f * fade );
+	}
+	CG_FillRect( SB_X, y, SB_W, lineHeight - 2, rowColor );
+
+	// seat colour tab for players at this console
+	if ( seat >= 0 ) {
+		Vector4Copy( CG_HudSeatColor( seat ), tabColor );
+		tabColor[3] = fade;
+		CG_FillRect( SB_X, y, SB_TAB_W, lineHeight - 2, tabColor );
+	}
+
+	Vector4Set( textColor, 1, 1, 1, fade );
+	x = SB_X + SB_TAB_W + 8;
+
+	// place
+	if ( place > 0 ) {
+		Com_sprintf( string, sizeof( string ), "%i", place );
+		CG_DrawStringExt( x + 36, textY, string, UI_RIGHT|UI_VA_CENTER|UI_DROPSHADOW|UI_BIGFONT|UI_NOSCALE, textColor, scale, 0, 2 );
+	}
+	x += 44;
+
+	// portrait (2D icon unless cg_draw3dIcons is set), with the flag carried over it
 	VectorClear( headAngles );
 	headAngles[YAW] = 180;
-	if( largeFormat ) {
-		CG_DrawHead( headx, y - ( ICON_SIZE - BIGCHAR_HEIGHT ) / 2, ICON_SIZE, ICON_SIZE, 
-			score->playerNum, headAngles );
+	CG_DrawHead( x, y + 2, iconSize, iconSize, score->playerNum, headAngles );
+	if ( pi->powerups & ( 1 << PW_NEUTRALFLAG ) ) {
+		CG_DrawFlagModel( x + iconSize / 2, y + 2 + iconSize / 2, iconSize / 2, iconSize / 2, TEAM_FREE, qtrue );
+	} else if ( pi->powerups & ( 1 << PW_REDFLAG ) ) {
+		CG_DrawFlagModel( x + iconSize / 2, y + 2 + iconSize / 2, iconSize / 2, iconSize / 2, TEAM_RED, qtrue );
+	} else if ( pi->powerups & ( 1 << PW_BLUEFLAG ) ) {
+		CG_DrawFlagModel( x + iconSize / 2, y + 2 + iconSize / 2, iconSize / 2, iconSize / 2, TEAM_BLUE, qtrue );
 	}
-	else {
-		CG_DrawHead( headx, y, 16, 16, score->playerNum, headAngles );
-	}
+	x += iconSize + 10;
 
-#ifdef MISSIONPACK
-	// draw the team task
-	switch ( pi->teamTask ) {
-		case TEAMTASK_OFFENSE:
-			CG_DrawPic( headx + 48, y, 16, 16, cgs.media.assaultShader );
-			break;
-		case TEAMTASK_DEFENSE:
-			CG_DrawPic( headx + 48, y, 16, 16, cgs.media.defendShader );
-			break;
-		case TEAMTASK_PATROL:
-			CG_DrawPic( headx + 48, y, 16, 16, cgs.media.patrolShader );
-			break;
-		case TEAMTASK_FOLLOW:
-			CG_DrawPic( headx + 48, y, 16, 16, cgs.media.followShader );
-			break;
-		case TEAMTASK_CAMP:
-			CG_DrawPic( headx + 48, y, 16, 16, cgs.media.campShader );
-			break;
-		case TEAMTASK_RETRIEVE:
-			CG_DrawPic( headx + 48, y, 16, 16, cgs.media.retrieveShader );
-			break;
-		case TEAMTASK_ESCORT:
-			CG_DrawPic( headx + 48, y, 16, 16, cgs.media.escortShader );
-			break;
-		default:
-			break;
-	}
-#endif
-
-	if (cg.cur_ps) {
-		if (score->playerNum == cg.cur_ps->playerNum) {
-			ps = cg.cur_ps;
-		} else {
-			ps = NULL;
-		}
-	} else {
-		ps = CG_LocalPlayerState(score->playerNum);
-	}
-
-	// highlight your position
-	if ( ps ) {
-		float	hcolor[4];
-		int		rank;
-
-		localPlayer = qtrue;
-
-		if ( ps->persistant[PERS_TEAM] == TEAM_SPECTATOR || cgs.gametype >= GT_TEAM ) {
-			rank = -1;
-		} else {
-			rank = ps->persistant[PERS_RANK] & ~RANK_TIED_FLAG;
-		}
-		if ( rank == 0 ) {
-			hcolor[0] = 0;
-			hcolor[1] = 0;
-			hcolor[2] = 0.7f;
-		} else if ( rank == 1 ) {
-			hcolor[0] = 0.7f;
-			hcolor[1] = 0;
-			hcolor[2] = 0;
-		} else if ( rank == 2 ) {
-			hcolor[0] = 0.7f;
-			hcolor[1] = 0.7f;
-			hcolor[2] = 0;
-		} else {
-			hcolor[0] = 0.7f;
-			hcolor[1] = 0.7f;
-			hcolor[2] = 0.7f;
-		}
-
-		hcolor[3] = fade * 0.7;
-		CG_FillRect( SB_SCORELINE_X + BIGCHAR_WIDTH + (SB_RATING_WIDTH / 2), y, 
-			640 - SB_SCORELINE_X - BIGCHAR_WIDTH - (SB_RATING_WIDTH / 2), BIGCHAR_HEIGHT+1, hcolor );
-	}
-
-	// draw the score line
-	if ( score->ping == -1 ) {
-		Com_sprintf(string, sizeof(string), "connecting");
-	} else if ( pi->team == TEAM_SPECTATOR ) {
-		Com_sprintf(string, sizeof(string), "SPECT");
-	} else {
-		Com_sprintf(string, sizeof(string), "%5i", score->score);
-	}
-	CG_DrawString( SB_SCORE_X + (SB_RATING_WIDTH / 2) + 4*BIGCHAR_WIDTH, y, string, UI_RIGHT|UI_DROPSHADOW|UI_BIGFONT|UI_NOSCALE, color );
-
-	if ( score->ping != -1 ) {
-		Com_sprintf(string, sizeof(string), "%4i", score->ping);
-		CG_DrawString( SB_PING_X - (SB_RATING_WIDTH / 2) + 4*BIGCHAR_WIDTH, y, string, UI_RIGHT|UI_DROPSHADOW|UI_BIGFONT|UI_NOSCALE, color );
-
-		Com_sprintf(string, sizeof(string), "%4i", score->time);
-		CG_DrawString( SB_TIME_X - (SB_RATING_WIDTH / 2) + 4*BIGCHAR_WIDTH, y, string, UI_RIGHT|UI_DROPSHADOW|UI_BIGFONT|UI_NOSCALE, color );
-	}
-
-	CG_DrawString( SB_NAME_X - (SB_RATING_WIDTH / 2), y, pi->name, UI_LEFT|UI_DROPSHADOW|UI_BIGFONT|UI_NOSCALE, color );
-
-	// add the "ready" marker for intermission exiting
+	// name, and the ready marker during intermission
+	CG_DrawStringExt( x, textY, pi->name, UI_LEFT|UI_VA_CENTER|UI_DROPSHADOW|UI_BIGFONT|UI_NOSCALE, textColor, scale, 16, 2 );
 	if ( Com_ClientListContains( &cg.readyPlayers, score->playerNum ) ) {
-		CG_DrawString( iconx, y, "READY", UI_LEFT|UI_DROPSHADOW|UI_BIGFONT|UI_NOSCALE, color );
+		CG_DrawStringExt( SB_X + SB_W - 110, textY, "READY", UI_RIGHT|UI_VA_CENTER|UI_DROPSHADOW|UI_BIGFONT|UI_NOSCALE|UI_FORCECOLOR, colorGreen, scale * 0.8f, 0, 2 );
 	}
+
+	// score
+	if ( score->ping == -1 ) {
+		Q_strncpyz( string, "...", sizeof( string ) );
+	} else if ( pi->team == TEAM_SPECTATOR ) {
+		Q_strncpyz( string, "SPECT", sizeof( string ) );
+	} else {
+		Com_sprintf( string, sizeof( string ), "%i", score->score );
+	}
+	CG_DrawStringExt( SB_X + SB_W - 12, textY, string, UI_RIGHT|UI_VA_CENTER|UI_DROPSHADOW|UI_BIGFONT|UI_NOSCALE, textColor, scale, 0, 2 );
 }
 
 /*
 =================
 CG_TeamScoreboard
+
+Rows for one team (or all players in free for all), in score order, with
+places that share a number when scores tie.
 =================
 */
-static int CG_TeamScoreboard( int y, team_t team, float fade, int maxPlayers, int lineHeight ) {
+static int CG_TeamScoreboard( int y, team_t team, float fade, int maxPlayers, int lineHeight, qboolean numbered ) {
 	int		i;
 	score_t	*score;
-	float	color[4];
-	int		count;
+	int		count, place, lastScore;
 	playerInfo_t	*pi;
 
-	color[0] = color[1] = color[2] = 1.0;
-	color[3] = fade;
-
 	count = 0;
+	place = 0;
+	lastScore = 0;
 	for ( i = 0 ; i < cg.numScores && count < maxPlayers ; i++ ) {
 		score = &cg.scores[i];
 		pi = &cgs.playerinfo[ score->playerNum ];
@@ -293,12 +178,44 @@ static int CG_TeamScoreboard( int y, team_t team, float fade, int maxPlayers, in
 			continue;
 		}
 
-		CG_DrawPlayerScore( y + lineHeight * count, score, color, fade, lineHeight == SB_NORMAL_HEIGHT );
+		if ( count == 0 || score->score != lastScore ) {
+			place = count + 1;
+		}
+		lastScore = score->score;
+
+		CG_DrawPlayerScore( y + lineHeight * count, score, numbered ? place : 0, fade, lineHeight, count );
 
 		count++;
 	}
 
 	return count;
+}
+
+/*
+=================
+CG_TeamHeader
+
+A strip in the team's colour with its name and score above its rows.
+=================
+*/
+static int CG_TeamHeader( int y, team_t team, float fade ) {
+	vec4_t	color;
+	int		h = 26;
+
+	if ( team == TEAM_RED ) {
+		Vector4Set( color, 0.75f, 0.1f, 0.1f, 0.8f * fade );
+	} else {
+		Vector4Set( color, 0.1f, 0.2f, 0.8f, 0.8f * fade );
+	}
+	CG_FillRect( SB_X, y, SB_W, h, color );
+
+	Vector4Set( color, 1, 1, 1, fade );
+	CG_DrawStringExt( SB_X + 12, y + h / 2, team == TEAM_RED ? "RED" : "BLUE",
+		UI_LEFT|UI_VA_CENTER|UI_DROPSHADOW|UI_BIGFONT|UI_NOSCALE, color, 0.4f, 0, 2 );
+	CG_DrawStringExt( SB_X + SB_W - 12, y + h / 2, va( "%i", cg.teamScores[ team == TEAM_RED ? 0 : 1 ] ),
+		UI_RIGHT|UI_VA_CENTER|UI_DROPSHADOW|UI_BIGFONT|UI_NOSCALE, color, 0.4f, 0, 2 );
+
+	return h + 2;
 }
 
 /*
@@ -309,13 +226,13 @@ Draw the normal in-game scoreboard
 =================
 */
 qboolean CG_DrawOldScoreboard( void ) {
-	int		y, i, n1, n2;
+	int		y, i, n;
 	float	fade;
 	float	*fadeColor;
 	char	*s;
-	int maxPlayers;
-	int lineHeight;
-	int topBorderSize, bottomBorderSize;
+	int		maxPlayers, players;
+	int		lineHeight;
+	team_t	first, second;
 
 	CG_SetScreenPlacement(PLACE_CENTER, PLACE_CENTER);
 
@@ -345,26 +262,22 @@ qboolean CG_DrawOldScoreboard( void ) {
 			cg.cur_lc->killerName[0] = 0;
 			return qfalse;
 		}
-		// ZTM: FIXME?: to actually fade, should be fade=fadeColor[3] and later CG_DrawString should use fadeColor
-		fade = *fadeColor;
+		fade = fadeColor[3];
 	}
-
 
 	// fragged by ... line
 	if ( cg.cur_lc && cg.cur_lc->killerName[0] ) {
 		s = va("Fragged by %s", cg.cur_lc->killerName );
-		y = SB_HEADER - 6 - CG_DrawStringLineHeight( UI_BIGFONT ) * 2;
-		CG_DrawString( SCREEN_WIDTH / 2, y, s, UI_CENTER|UI_DROPSHADOW|UI_BIGFONT, NULL );
+		CG_DrawStringExt( SCREEN_WIDTH / 2, 34, s, UI_CENTER|UI_DROPSHADOW|UI_BIGFONT|UI_NOSCALE, fadeColor, 0.5f, 0, 2 );
 	}
 
-	// current rank
+	// current place, or which team leads
 	if ( cgs.gametype < GT_TEAM) {
 		if (cg.cur_ps && cg.cur_ps->persistant[PERS_TEAM] != TEAM_SPECTATOR ) {
 			s = va("%s place with %i",
 				CG_PlaceString( cg.cur_ps->persistant[PERS_RANK] + 1 ),
 				cg.cur_ps->persistant[PERS_SCORE] );
-			y = SB_HEADER - 6 - CG_DrawStringLineHeight( UI_BIGFONT );
-			CG_DrawString( SCREEN_WIDTH / 2, y, s, UI_CENTER|UI_DROPSHADOW|UI_BIGFONT, NULL );
+			CG_DrawStringExt( SCREEN_WIDTH / 2, 64, s, UI_CENTER|UI_DROPSHADOW|UI_BIGFONT|UI_NOSCALE, fadeColor, 0.65f, 0, 2 );
 		}
 	} else {
 		if ( cg.teamScores[0] == cg.teamScores[1] ) {
@@ -374,90 +287,59 @@ qboolean CG_DrawOldScoreboard( void ) {
 		} else {
 			s = va("Blue leads %i to %i",cg.teamScores[1], cg.teamScores[0] );
 		}
-
-		y = SB_HEADER - 6 - CG_DrawStringLineHeight( UI_BIGFONT );
-		CG_DrawString( SCREEN_WIDTH / 2, y, s, UI_CENTER|UI_DROPSHADOW|UI_BIGFONT, NULL );
+		CG_DrawStringExt( SCREEN_WIDTH / 2, 64, s, UI_CENTER|UI_DROPSHADOW|UI_BIGFONT|UI_NOSCALE, fadeColor, 0.65f, 0, 2 );
 	}
 
-	// scoreboard
-	y = SB_HEADER;
-
-	CG_DrawPic( SB_SCORE_X + (SB_RATING_WIDTH / 2), y, 64, 32, cgs.media.scoreboardScore );
-	CG_DrawPic( SB_PING_X - (SB_RATING_WIDTH / 2), y, 64, 32, cgs.media.scoreboardPing );
-	CG_DrawPic( SB_TIME_X - (SB_RATING_WIDTH / 2), y, 64, 32, cgs.media.scoreboardTime );
-	CG_DrawPic( SB_NAME_X - (SB_RATING_WIDTH / 2), y, 64, 32, cgs.media.scoreboardName );
-
-	y = SB_TOP;
-
-	// If there are more than SB_MAXPLAYERS_NORMAL, use the interleaved scores
-	if ( cg.numScores > SB_MAXPLAYERS_NORMAL ) {
-		maxPlayers = SB_MAXPLAYERS_INTER;
-		lineHeight = SB_INTER_HEIGHT;
-		topBorderSize = 8;
-		bottomBorderSize = 16;
-	} else {
-		maxPlayers = SB_MAXPLAYERS_NORMAL;
-		lineHeight = SB_NORMAL_HEIGHT;
-		topBorderSize = 16;
-		bottomBorderSize = 16;
+	// full-size rows when everyone fits, otherwise shrink them to fit (a
+	// quadrant shows this at half size, so they cannot get much smaller)
+	players = cg.numScores + ( cgs.gametype >= GT_TEAM ? 2 : 0 );
+	lineHeight = SB_NORMAL_HEIGHT;
+	if ( players > 0 && players * lineHeight > SB_BOTTOM - SB_TOP ) {
+		lineHeight = ( SB_BOTTOM - SB_TOP ) / players;
+		if ( lineHeight < SB_MIN_HEIGHT ) {
+			lineHeight = SB_MIN_HEIGHT;
+		}
 	}
+	maxPlayers = ( SB_BOTTOM - SB_TOP ) / lineHeight;
 
 	localPlayer = qfalse;
+	y = SB_TOP;
 
 	if ( cgs.gametype >= GT_TEAM ) {
-		//
-		// teamplay scoreboard
-		//
-		y += lineHeight/2;
-
+		// leading team first
 		if ( cg.teamScores[0] >= cg.teamScores[1] ) {
-			n1 = CG_TeamScoreboard( y, TEAM_RED, fade, maxPlayers, lineHeight );
-			CG_DrawTeamBackground( 0, y - topBorderSize, 640, n1 * lineHeight + bottomBorderSize, 0.33f, TEAM_RED );
-			y += (n1 * lineHeight) + BIGCHAR_HEIGHT;
-			maxPlayers -= n1;
-			n2 = CG_TeamScoreboard( y, TEAM_BLUE, fade, maxPlayers, lineHeight );
-			CG_DrawTeamBackground( 0, y - topBorderSize, 640, n2 * lineHeight + bottomBorderSize, 0.33f, TEAM_BLUE );
-			y += (n2 * lineHeight) + BIGCHAR_HEIGHT;
-			maxPlayers -= n2;
+			first = TEAM_RED;
+			second = TEAM_BLUE;
 		} else {
-			n1 = CG_TeamScoreboard( y, TEAM_BLUE, fade, maxPlayers, lineHeight );
-			CG_DrawTeamBackground( 0, y - topBorderSize, 640, n1 * lineHeight + bottomBorderSize, 0.33f, TEAM_BLUE );
-			y += (n1 * lineHeight) + BIGCHAR_HEIGHT;
-			maxPlayers -= n1;
-			n2 = CG_TeamScoreboard( y, TEAM_RED, fade, maxPlayers, lineHeight );
-			CG_DrawTeamBackground( 0, y - topBorderSize, 640, n2 * lineHeight + bottomBorderSize, 0.33f, TEAM_RED );
-			y += (n2 * lineHeight) + BIGCHAR_HEIGHT;
-			maxPlayers -= n2;
+			first = TEAM_BLUE;
+			second = TEAM_RED;
 		}
-		n1 = CG_TeamScoreboard( y, TEAM_SPECTATOR, fade, maxPlayers, lineHeight );
-		y += (n1 * lineHeight) + BIGCHAR_HEIGHT;
+		y += CG_TeamHeader( y, first, fade );
+		n = CG_TeamScoreboard( y, first, fade, maxPlayers, lineHeight, qfalse );
+		y += n * lineHeight + 4;
+		maxPlayers -= n + 1;
 
+		y += CG_TeamHeader( y, second, fade );
+		n = CG_TeamScoreboard( y, second, fade, maxPlayers, lineHeight, qfalse );
+		y += n * lineHeight + 4;
+		maxPlayers -= n + 1;
 	} else {
-		//
-		// free for all scoreboard
-		//
-		n1 = CG_TeamScoreboard( y, TEAM_FREE, fade, maxPlayers, lineHeight );
-		y += (n1 * lineHeight) + BIGCHAR_HEIGHT;
-		n2 = CG_TeamScoreboard( y, TEAM_SPECTATOR, fade, maxPlayers - n1, lineHeight );
-		y += (n2 * lineHeight) + BIGCHAR_HEIGHT;
+		n = CG_TeamScoreboard( y, TEAM_FREE, fade, maxPlayers, lineHeight, qtrue );
+		y += n * lineHeight + 4;
+		maxPlayers -= n;
 	}
+	n = CG_TeamScoreboard( y, TEAM_SPECTATOR, fade, maxPlayers, lineHeight, qfalse );
+	y += n * lineHeight;
 
 	if (cg.cur_ps && !localPlayer) {
-		// draw local player at the bottom
+		// this viewport's player did not fit: draw them at the bottom
 		for ( i = 0 ; i < cg.numScores ; i++ ) {
 			if ( cg.scores[i].playerNum == cg.cur_ps->playerNum ) {
-				CG_DrawPlayerScore( y, &cg.scores[i], fadeColor, fade, lineHeight == SB_NORMAL_HEIGHT );
+				CG_DrawPlayerScore( SB_BOTTOM - lineHeight, &cg.scores[i], 0, fade, lineHeight, 0 );
 				break;
 			}
 		}
 	}
-
-	CG_SetScreenPlacement(PLACE_LEFT, PLACE_BOTTOM);
-
-	// draw game type name
-	lineHeight = CG_DrawStringLineHeight( UI_BIGFONT );
-	y = SCREEN_HEIGHT - lineHeight * 2;
-	CG_DrawString( lineHeight, y, cgs.gametypeName, UI_DROPSHADOW|UI_BIGFONT, NULL );
 
 	return qtrue;
 }

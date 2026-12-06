@@ -325,12 +325,14 @@ void CG_StepOffset( vec3_t vieworg ) {
 
 /*
 ===============
-CG_OffsetThirdPersonView
+CG_OffsetChaseView
 
+The stock chase camera: kept for the death cam (looks at the killer)
+and the orbit camera. Live players use CG_OffsetShoulderView.
 ===============
 */
 #define	FOCUS_DISTANCE	512
-static void CG_OffsetThirdPersonView( void ) {
+static void CG_OffsetChaseView( void ) {
 	vec3_t		forward, right, up;
 	vec3_t		view;
 	vec3_t		focusAngles;
@@ -416,6 +418,161 @@ static void CG_OffsetThirdPersonView( void ) {
 	}
 	cg.refdefViewAngles[PITCH] = -180 / M_PI * atan2( focusPoint[2], focusDist );
 	cg.refdefViewAngles[YAW] -= thirdPersonAngle;
+}
+
+/*
+===============
+CG_ZoomFraction
+
+0 when not zoomed, 1 when fully zoomed, in between while the zoom key
+eases in or out over ZOOM_TIME. Shared by the FOV and the camera range.
+===============
+*/
+float CG_ZoomFraction( void ) {
+	float f;
+
+	f = ( cg.time - cg.cur_lc->zoomTime ) / (float)ZOOM_TIME;
+	if ( f > 1.0f ) {
+		f = 1.0f;
+	} else if ( f < 0.0f ) {
+		f = 0.0f;
+	}
+
+	return cg.cur_lc->zoomed ? f : 1.0f - f;
+}
+
+/*
+===============
+CG_UpdateOwnModelVisibility
+
+Hide the player's own model (draw it only in mirrors) when the camera has
+been pushed so close by walls that the model would fill the view: that is,
+when the camera is within cg_thirdPersonHideDist of the player's vertical
+axis (a capsule from the feet to the top of the bounding box). The model is
+much narrower than its bounding box, so the box itself is too coarse here.
+===============
+*/
+static void CG_UpdateOwnModelVisibility( void ) {
+	const playerState_t *ps = &cg.cur_lc->predictedPlayerState;
+	vec3_t	nearest;
+	float	lo, hi;
+
+	VectorCopy( ps->origin, nearest );
+	lo = ps->origin[2] + ps->mins[2];
+	hi = ps->origin[2] + ps->maxs[2];
+	nearest[2] = cg.refdef.vieworg[2] < lo ? lo : ( cg.refdef.vieworg[2] > hi ? hi : cg.refdef.vieworg[2] );
+
+	cg.cur_lc->hideOwnModel = ( Distance( nearest, cg.refdef.vieworg ) < cg_thirdPersonHideDist.value );
+}
+
+/*
+===============
+CG_OffsetShoulderView
+
+Over-the-shoulder camera for live players. The camera orbits on the full
+aim pitch around a pivot above and beside the eye and looks parallel to the
+aim direction, so the aim point stays near the centre of the screen and the
+player model sits off to one side instead of covering it.
+
+Shots still come from the eye (CalcMuzzlePoint); CG_DrawThirdPersonCrosshair
+marks where the eye trace lands, so the crosshair is always the true impact
+point even though the camera is offset.
+
+Zoom keeps the camera in third person: it moves in to the shoulder at eye
+level (cg_thirdPersonZoomRange / Side / Height) while CG_CalcFov narrows the
+field of view to cg_zoomfov, so the head and shoulder stay at the lower left
+of the view, like aiming over the shoulder.
+===============
+*/
+#define CAMERA_SIZE			5		// half size of the box traced for the camera
+#define CAMERA_EASE_OUT		12.0f	// 1/seconds: how fast the camera returns after a wall
+static void CG_OffsetShoulderView( void ) {
+	static vec3_t	mins = { -CAMERA_SIZE, -CAMERA_SIZE, -CAMERA_SIZE };
+	static vec3_t	maxs = { CAMERA_SIZE, CAMERA_SIZE, CAMERA_SIZE };
+	localPlayer_t	*lc = cg.cur_lc;
+	int				seat = cg.cur_localPlayerNum;
+	int				skipNum = lc->predictedPlayerState.playerNum;
+	vec3_t			eye, pivot, desired, camAngles, yawAngles;
+	vec3_t			forward, flatRight;
+	trace_t			trace;
+	float			zoomFrac, range, side, height, wanted, f;
+	int				dt;
+
+	zoomFrac = CG_ZoomFraction();
+	range = cg_thirdPersonRange[seat].value;
+	range += zoomFrac * ( cg_thirdPersonZoomRange[seat].value - range );
+	side = cg_thirdPersonSide[seat].value;
+	side += zoomFrac * ( cg_thirdPersonZoomSide[seat].value - side );
+	height = cg_thirdPersonHeight[seat].value;
+	height += zoomFrac * ( cg_thirdPersonZoomHeight[seat].value - height );
+
+	// the eye, with duck, landing and step smoothing from CG_OffsetFirstPersonView
+	VectorCopy( cg.firstPersonViewOrg, eye );
+
+	// the pivot sits above the eye and beside it along the horizontal right
+	// vector, so it does not swing around as the player looks up and down
+	VectorSet( yawAngles, 0, cg.refdefViewAngles[YAW], 0 );
+	AngleVectors( yawAngles, NULL, flatRight, NULL );
+	VectorCopy( eye, pivot );
+	pivot[2] += height;
+	VectorMA( pivot, side, flatRight, pivot );
+
+	// keep the pivot out of walls when standing with a shoulder against one
+	if ( !cg_cameraMode.integer ) {
+		CG_Trace( &trace, eye, mins, maxs, pivot, skipNum, MASK_SOLID );
+		VectorCopy( trace.endpos, pivot );
+	}
+
+	// full-pitch orbit; cg_thirdPersonAngle swings the camera around the
+	// pivot and turns it to keep facing the player
+	VectorCopy( cg.refdefViewAngles, camAngles );
+	camAngles[YAW] -= cg_thirdPersonAngle[seat].value;
+	camAngles[ROLL] = 0;
+	AngleVectors( camAngles, forward, NULL, NULL );
+	VectorMA( pivot, -range, forward, desired );
+
+	// pull the camera in front of anything between it and the pivot
+	wanted = range;
+	if ( !cg_cameraMode.integer ) {
+		CG_Trace( &trace, pivot, mins, maxs, desired, skipNum, MASK_SOLID );
+		wanted = range * trace.fraction;
+	}
+
+	// snap in at once when a wall cuts in, ease back out when it clears;
+	// every distance up to "wanted" is known to be clear, so easing is safe
+	dt = cg.time - lc->cameraRangeTime;
+	if ( !lc->cameraRangeTime || dt < 0 || dt > 500 || wanted < lc->cameraRange ) {
+		lc->cameraRange = wanted;
+	} else {
+		f = dt * 0.001f * CAMERA_EASE_OUT;
+		if ( f > 1.0f ) {
+			f = 1.0f;
+		}
+		lc->cameraRange += ( wanted - lc->cameraRange ) * f;
+	}
+	lc->cameraRangeTime = cg.time;
+
+	VectorMA( pivot, -lc->cameraRange, forward, cg.refdef.vieworg );
+	VectorCopy( camAngles, cg.refdefViewAngles );
+
+	CG_UpdateOwnModelVisibility();
+}
+
+/*
+===============
+CG_OffsetThirdPersonView
+===============
+*/
+static void CG_OffsetThirdPersonView( void ) {
+	if ( cg.cur_lc->cameraOrbit || cg.cur_lc->predictedPlayerState.stats[STAT_HEALTH] <= 0 ) {
+		// death cam or orbit camera: the stock chase camera
+		CG_OffsetChaseView();
+		CG_UpdateOwnModelVisibility();
+		cg.cur_lc->cameraRangeTime = 0;
+		return;
+	}
+
+	CG_OffsetShoulderView();
 }
 
 /*
@@ -611,22 +768,10 @@ static void CG_CalcFov2( const refdef_t *refdef, float *input_fov, float *out_fo
 			fov_x = *input_fov;
 		}
 
-		// account for zooms
+		// account for zooms, in step with the camera moving in (CG_OffsetShoulderView)
 		zoomFov = cg_zoomFov.value;
-
-		if ( cg.cur_lc->zoomed ) {
-			f = ( cg.time - cg.cur_lc->zoomTime ) / (float)ZOOM_TIME;
-			if ( f > 1.0 ) {
-				fov_x = zoomFov;
-			} else {
-				fov_x = fov_x + f * ( zoomFov - fov_x );
-			}
-		} else {
-			f = ( cg.time - cg.cur_lc->zoomTime ) / (float)ZOOM_TIME;
-			if ( f <= 1.0 ) {
-				fov_x = zoomFov + f * ( fov_x - zoomFov );
-			}
-		}
+		f = CG_ZoomFraction();
+		fov_x = fov_x + f * ( zoomFov - fov_x );
 	}
 
 	if ( cg_fovAspectAdjust.integer ) {
@@ -1133,9 +1278,11 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demo
 		cg.cur_lc = &cg.localPlayers[i];
 		cg.cur_ps = &cg.snap->pss[i];
 
-		// decide on third person view
-		cg.cur_lc->renderingThirdPerson = cg.cur_ps->persistant[PERS_TEAM] != TEAM_SPECTATOR
-							&& (cg_thirdPerson[cg.cur_localPlayerNum].integer || (cg.cur_ps->stats[STAT_HEALTH] <= 0) || cg.cur_lc->cameraOrbit);
+		// third person only: every view with a body behind it (playing, dead,
+		// or following another player) uses the third-person camera; only a
+		// free-flying spectator has no body to look at
+		cg.cur_lc->renderingThirdPerson = cg.cur_ps->persistant[PERS_TEAM] != TEAM_SPECTATOR;
+		cg.cur_lc->hideOwnModel = qfalse;
 
 		// build cg.refdef
 		inwater = CG_CalcViewValues();
@@ -1221,7 +1368,7 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demo
 		CG_CalcVrect();
 
 		CG_ClearViewport();
-		CG_DrawTourneyScoreboard();
+		CG_DrawJoinViewport();
 	}
 
 	if (cg.numViewports != 1) {

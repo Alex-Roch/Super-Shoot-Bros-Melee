@@ -1,0 +1,12 @@
+// Lines for mint-game.settings (staged from spearmint-patch-data/<game>/ by
+// tools/wii/stage_card.sh): the characters used when nothing else picks one
+// (console games, a model that fails to load). The menus set model, 2model,
+// 3model and 4model themselves when a match starts.
+cvarDefault model mycharacter
+cvarDefault headmodel mycharacter
+cvarDefault 2model myothercharacter
+cvarDefault 2headmodel myothercharacter
+cvarDefault default_male_model mycharacter
+cvarDefault default_male_headmodel mycharacter
+cvarDefault default_female_model myothercharacter
+cvarDefault default_female_headmodel myothercharacter

@@ -1827,13 +1827,13 @@ void Menu_Cache( void )
 		UI_InitBannerFont( &uis.fontPropB );
 	}
 
-	uis.cursor          = trap_R_RegisterShaderNoMip( "menu/art/3_cursor2" );
 	uis.rb_on           = trap_R_RegisterShaderNoMip( "menu/art/switch_on" );
 	uis.rb_off          = trap_R_RegisterShaderNoMip( "menu/art/switch_off" );
 
 	uis.whiteShader = trap_R_RegisterShaderNoMip( "white" );
 	uis.menuBackShader	= trap_R_RegisterShaderNoMip( "menuback" );
-	uis.menuBackNoLogoShader = trap_R_RegisterShaderNoMip( "menubacknologo" );
+	// optional art, see UI_DrawMenuBackground
+	uis.menuBackground	= trap_R_RegisterShaderNoMip( "menu/background" );
 
 	menu_in_sound	= trap_S_RegisterSound( "sound/misc/menu1.wav", qfalse );
 	menu_move_sound	= trap_S_RegisterSound( "sound/misc/menu2.wav", qfalse );
