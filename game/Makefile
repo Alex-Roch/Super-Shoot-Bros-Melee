@@ -1160,6 +1160,12 @@ $(Q3ASM): $(Q3ASMOBJ)
 ## BASEGAME CGAME
 #############################################################################
 
+# The menus (q3_ui) are compiled into the cgame. Only the pad-only menu set
+# is built (FEATURE_PLAN.md item 4b): title, rules, players, stage, pause,
+# results, plus the widget framework, connect screen and arena/bot lists.
+Q3UI_FILES = ui_main ui_atoms ui_connect ui_gameinfo ui_ingame ui_match \
+  ui_menu ui_mfield ui_playerselect ui_qmenu ui_results ui_rules ui_stage
+
 Q3CGOBJ = \
   $(B)/$(BASEGAME)/cgame/cg_main.o \
   $(B)/$(BASEGAME)/cgame/bg_misc.o \
@@ -1197,47 +1203,7 @@ Q3CGOBJ = \
   $(B)/$(BASEGAME)/cgame/cg_view.o \
   $(B)/$(BASEGAME)/cgame/cg_weapons.o \
   \
-  $(B)/$(BASEGAME)/ui/ui_main.o \
-  $(B)/$(BASEGAME)/ui/ui_addbots.o \
-  $(B)/$(BASEGAME)/ui/ui_atoms.o \
-  $(B)/$(BASEGAME)/ui/ui_cinematics.o \
-  $(B)/$(BASEGAME)/ui/ui_confirm.o \
-  $(B)/$(BASEGAME)/ui/ui_connect.o \
-  $(B)/$(BASEGAME)/ui/ui_controls2.o \
-  $(B)/$(BASEGAME)/ui/ui_credits.o \
-  $(B)/$(BASEGAME)/ui/ui_demo2.o \
-  $(B)/$(BASEGAME)/ui/ui_display.o \
-  $(B)/$(BASEGAME)/ui/ui_gameinfo.o \
-  $(B)/$(BASEGAME)/ui/ui_ingame.o \
-  $(B)/$(BASEGAME)/ui/ui_ingame_selectplayer.o \
-  $(B)/$(BASEGAME)/ui/ui_joystick.o \
-  $(B)/$(BASEGAME)/ui/ui_loadconfig.o \
-  $(B)/$(BASEGAME)/ui/ui_menu.o \
-  $(B)/$(BASEGAME)/ui/ui_mfield.o \
-  $(B)/$(BASEGAME)/ui/ui_mods.o \
-  $(B)/$(BASEGAME)/ui/ui_network.o \
-  $(B)/$(BASEGAME)/ui/ui_options.o \
-  $(B)/$(BASEGAME)/ui/ui_playermodel.o \
-  $(B)/$(BASEGAME)/ui/ui_players.o \
-  $(B)/$(BASEGAME)/ui/ui_playersettings.o \
-  $(B)/$(BASEGAME)/ui/ui_preferences.o \
-  $(B)/$(BASEGAME)/ui/ui_qmenu.o \
-  $(B)/$(BASEGAME)/ui/ui_removebots.o \
-  $(B)/$(BASEGAME)/ui/ui_saveconfig.o \
-  $(B)/$(BASEGAME)/ui/ui_selectplayer.o \
-  $(B)/$(BASEGAME)/ui/ui_serverinfo.o \
-  $(B)/$(BASEGAME)/ui/ui_servers2.o \
-  $(B)/$(BASEGAME)/ui/ui_setup.o \
-  $(B)/$(BASEGAME)/ui/ui_sound.o \
-  $(B)/$(BASEGAME)/ui/ui_sparena.o \
-  $(B)/$(BASEGAME)/ui/ui_specifyserver.o \
-  $(B)/$(BASEGAME)/ui/ui_splevel.o \
-  $(B)/$(BASEGAME)/ui/ui_sppostgame.o \
-  $(B)/$(BASEGAME)/ui/ui_spskill.o \
-  $(B)/$(BASEGAME)/ui/ui_startserver.o \
-  $(B)/$(BASEGAME)/ui/ui_team.o \
-  $(B)/$(BASEGAME)/ui/ui_teamorders.o \
-  $(B)/$(BASEGAME)/ui/ui_video.o \
+  $(Q3UI_FILES:%=$(B)/$(BASEGAME)/ui/%.o) \
   \
   $(B)/$(BASEGAME)/qcommon/q_math.o \
   $(B)/$(BASEGAME)/qcommon/q_shared.o \
@@ -1305,46 +1271,7 @@ MPCGOBJ = \
 
 ifeq ($(USE_MISSIONPACK_Q3_UI), 1)
 MPCGOBJ += \
-  $(B)/$(MISSIONPACK)/q3ui/ui_main.o \
-  $(B)/$(MISSIONPACK)/q3ui/ui_addbots.o \
-  $(B)/$(MISSIONPACK)/q3ui/ui_atoms.o \
-  $(B)/$(MISSIONPACK)/q3ui/ui_cinematics.o \
-  $(B)/$(MISSIONPACK)/q3ui/ui_confirm.o \
-  $(B)/$(MISSIONPACK)/q3ui/ui_connect.o \
-  $(B)/$(MISSIONPACK)/q3ui/ui_controls2.o \
-  $(B)/$(MISSIONPACK)/q3ui/ui_credits.o \
-  $(B)/$(MISSIONPACK)/q3ui/ui_demo2.o \
-  $(B)/$(MISSIONPACK)/q3ui/ui_display.o \
-  $(B)/$(MISSIONPACK)/q3ui/ui_gameinfo.o \
-  $(B)/$(MISSIONPACK)/q3ui/ui_ingame.o \
-  $(B)/$(MISSIONPACK)/q3ui/ui_ingame_selectplayer.o \
-  $(B)/$(MISSIONPACK)/q3ui/ui_joystick.o \
-  $(B)/$(MISSIONPACK)/q3ui/ui_loadconfig.o \
-  $(B)/$(MISSIONPACK)/q3ui/ui_menu.o \
-  $(B)/$(MISSIONPACK)/q3ui/ui_mfield.o \
-  $(B)/$(MISSIONPACK)/q3ui/ui_mods.o \
-  $(B)/$(MISSIONPACK)/q3ui/ui_network.o \
-  $(B)/$(MISSIONPACK)/q3ui/ui_options.o \
-  $(B)/$(MISSIONPACK)/q3ui/ui_playermodel.o \
-  $(B)/$(MISSIONPACK)/q3ui/ui_players.o \
-  $(B)/$(MISSIONPACK)/q3ui/ui_playersettings.o \
-  $(B)/$(MISSIONPACK)/q3ui/ui_preferences.o \
-  $(B)/$(MISSIONPACK)/q3ui/ui_qmenu.o \
-  $(B)/$(MISSIONPACK)/q3ui/ui_removebots.o \
-  $(B)/$(MISSIONPACK)/q3ui/ui_saveconfig.o \
-  $(B)/$(MISSIONPACK)/q3ui/ui_selectplayer.o \
-  $(B)/$(MISSIONPACK)/q3ui/ui_serverinfo.o \
-  $(B)/$(MISSIONPACK)/q3ui/ui_servers2.o \
-  $(B)/$(MISSIONPACK)/q3ui/ui_setup.o \
-  $(B)/$(MISSIONPACK)/q3ui/ui_sound.o \
-  $(B)/$(MISSIONPACK)/q3ui/ui_sparena.o \
-  $(B)/$(MISSIONPACK)/q3ui/ui_specifyserver.o \
-  $(B)/$(MISSIONPACK)/q3ui/ui_splevel.o \
-  $(B)/$(MISSIONPACK)/q3ui/ui_sppostgame.o \
-  $(B)/$(MISSIONPACK)/q3ui/ui_spskill.o \
-  $(B)/$(MISSIONPACK)/q3ui/ui_startserver.o \
-  $(B)/$(MISSIONPACK)/q3ui/ui_team.o \
-  $(B)/$(MISSIONPACK)/q3ui/ui_teamorders.o \
+  $(Q3UI_FILES:%=$(B)/$(MISSIONPACK)/q3ui/%.o) \
   $(B)/$(MISSIONPACK)/q3ui/ui_video.o
 
 ifeq ($(USE_MISSIONPACK_MP_HUD), 1)

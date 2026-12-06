@@ -1267,6 +1267,12 @@ CG_ToggleMenu_f
 ===================
 */
 void CG_ToggleMenu_f( void ) {
+	// With a menu up, the menu reads the pad's START key itself; escape on
+	// top of it would also back out of the screen.
+	if ( Key_GetCatcher() & KEYCATCH_UI ) {
+		return;
+	}
+
 	CG_DistributeKeyEvent( K_ESCAPE, qtrue, trap_Milliseconds(), cg.connState, -1, 0 );
 	CG_DistributeKeyEvent( K_ESCAPE, qfalse, trap_Milliseconds(), cg.connState, -1, 0 );
 }

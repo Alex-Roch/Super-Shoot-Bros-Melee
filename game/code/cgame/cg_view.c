@@ -1368,7 +1368,7 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demo
 		CG_CalcVrect();
 
 		CG_ClearViewport();
-		CG_DrawTourneyScoreboard();
+		CG_DrawJoinViewport();
 	}
 
 	if (cg.numViewports != 1) {

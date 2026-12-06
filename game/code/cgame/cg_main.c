@@ -2873,6 +2873,38 @@ void CG_Shutdown( void ) {
 
 /*
 =================
+CG_CheckResultsMenu
+
+Opens the results screen (UIMENU_POSTGAME) a few seconds into the
+intermission, once the final scoreboard has been seen. The server waits in
+the intermission until a human is ready, and the results screen pauses it,
+so the match does not move on underneath.
+=================
+*/
+#define RESULTS_MENU_DELAY	3000
+
+static void CG_CheckResultsMenu( void ) {
+	if ( !cg.intermissionStarted ) {
+		cg.resultsMenuTime = 0;
+		return;
+	}
+	if ( cg.resultsMenuTime < 0 || trap_GetDemoState() == DS_PLAYBACK ) {
+		return;
+	}
+	if ( !cg.resultsMenuTime ) {
+		cg.resultsMenuTime = cg.time + RESULTS_MENU_DELAY;
+		return;
+	}
+	if ( cg.time < cg.resultsMenuTime ) {
+		return;
+	}
+
+	cg.resultsMenuTime = -1;
+	UI_SetActiveMenu( UIMENU_POSTGAME );
+}
+
+/*
+=================
 CG_Refresh
 
 Draw the frame
@@ -2925,6 +2957,10 @@ void CG_Refresh( int serverTime, stereoFrame_t stereoView, qboolean demoPlayback
 		CG_DrawActiveFrame( serverTime, stereoView, demoPlayback );
 	}
 
+	if ( state == CA_ACTIVE ) {
+		CG_CheckResultsMenu();
+	}
+
 	if ( ( state > CA_DISCONNECTED && state <= CA_LOADING ) || ( Key_GetCatcher() & KEYCATCH_UI ) ) {
 		if ( ui_stretch.integer ) {
 			CG_SetScreenPlacement( PLACE_STRETCH, PLACE_STRETCH );
@@ -2955,8 +2991,10 @@ static qboolean CG_BindUICommand( const char *cmd ) {
 
 	if ( !Q_stricmp( cmd, "toggleconsole" ) )
 		return qtrue;
+	// The menus read START themselves. Queuing togglemenu as well would run it
+	// next frame, after a menu closed on that press, and open the pause menu.
 	if ( !Q_stricmp( cmd, "togglemenu" ) )
-		return qtrue;
+		return !( Key_GetCatcher( ) & KEYCATCH_UI );
 
 	return qfalse;
 }
@@ -3069,6 +3107,32 @@ void Message_Key( int key, qboolean down ) {
 
 /*
 ================
+CG_DropInSeat
+
+The seat whose START key this is, if that seat has a pad but is not in the
+match yet; -1 otherwise. Seat 1 is always in the match.
+================
+*/
+static int CG_DropInSeat( int key ) {
+	int span = K_FIRST_2JOY - K_FIRST_JOY;
+	int seat;
+
+	if ( key < K_FIRST_JOY || key >= K_FIRST_JOY + span * MAX_SPLITVIEW ) {
+		return -1;
+	}
+	if ( ( key - K_FIRST_JOY ) % span != K_JOY_START - K_FIRST_JOY ) {
+		return -1;
+	}
+
+	seat = ( key - K_FIRST_JOY ) / span;
+	if ( seat == 0 || seat >= CG_MaxSplitView() || cg.localPlayers[seat].playerNum != -1 ) {
+		return -1;
+	}
+	return seat;
+}
+
+/*
+================
 CG_DistributeKeyEvent
 ================
 */
@@ -3107,6 +3171,14 @@ void CG_DistributeKeyEvent( int key, qboolean down, unsigned time, connstate_t s
 	}
 
 	keyCatcher = Key_GetCatcher();
+
+	// START on a pad whose seat is not in the match joins it, instead of
+	// running the pad's binding (togglemenu would pause the game)
+	if ( down && state == CA_ACTIVE && keyCatcher == 0 && trap_GetDemoState() != DS_PLAYBACK
+		&& CG_DropInSeat( key ) >= 0 ) {
+		trap_Cmd_ExecuteText( EXEC_INSERT, va( "%s\n", Com_LocalPlayerCvarName( CG_DropInSeat( key ), "dropin" ) ) );
+		return;
+	}
 
 	// keys can still be used for bound actions
 	if ( ( key < 128 || key == K_MOUSE1

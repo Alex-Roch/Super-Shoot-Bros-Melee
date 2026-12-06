@@ -6,7 +6,8 @@ Each PAD channel is one Spearmint local player. The engine already routes
 joystick events per seat (SE_JOYSTICK_AXIS + seat, SE_JOYSTICK_BUTTON +
 seat), the CGame VM maps them through the per-seat joystick remap to
 K_JOY_* / K_2JOY_* / ... key codes, and the shared bind table does the
-rest. So this file only has to poll the pads and emit events.
+rest. So this file only has to poll the pads and emit events. (Joining a
+match with START on an empty seat is handled by the CGame, CG_DropInSeat.)
 
 Written for this project; the axis filtering follows the donor port
 (Mayo1970/ioQuake3-wii) and its measured dead zones.
@@ -59,7 +60,6 @@ typedef struct {
 	qboolean connected;
 	u32      buttons;             /* last emitted button state (our numbering) */
 	int      axis[GCA_COUNT];     /* last emitted axis values (SDL range) */
-	int      startHeldFrames;
 } padState_t;
 
 static padState_t s_pads[WII_NUM_PADS];
@@ -249,32 +249,6 @@ static void IN_ReleaseAll( int seat )
 
 /*
 =================
-IN_CheckDropIn
-
-Seat 1 is always the main player. A pad on channel 2..4 that presses
-START while its seat is empty joins the game through the engine's own
-drop-in command, exactly as typing "2dropin" in the console would.
-=================
-*/
-static void IN_CheckDropIn( int seat, u32 held )
-{
-	if ( seat == 0 )
-		return;
-	if ( !( held & PAD_BUTTON_START ) ) {
-		s_pads[seat].startHeldFrames = 0;
-		return;
-	}
-	if ( ++s_pads[seat].startHeldFrames != 1 )
-		return;                              /* edge, not level */
-	if ( clc.state != CA_ACTIVE )
-		return;
-	if ( clc.playerNums[seat] != -1 )
-		return;                              /* already in */
-	Cbuf_AddText( va( "%ddropin\n", seat + 1 ) );
-}
-
-/*
-=================
 IN_Frame
 
 Polls all four channels once per frame and emits changes only.
@@ -329,8 +303,6 @@ void IN_Frame( void )
 		IN_QueueAxis( seat, GCA_C_Y,    -GC_FilterAxis( cy, CSTICK_DEADZONE ) );
 		IN_QueueAxis( seat, GCA_TRIGGER_L, GC_FilterTrigger( tl ) );
 		IN_QueueAxis( seat, GCA_TRIGGER_R, GC_FilterTrigger( tr ) );
-
-		IN_CheckDropIn( seat, held );
 	}
 }
 

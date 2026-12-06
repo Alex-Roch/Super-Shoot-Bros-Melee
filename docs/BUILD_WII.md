@@ -81,13 +81,32 @@ inside `zz-newgame-vm.pk3`) once they stop changing every hour.
 
 ## 5. Running
 
-* Pad 1 is seat 1 and starts playing when a map loads.
+* The game boots to the title screen and is driven from the pads only:
+  Title (START) -> Rules (mode, frag limit, time limit, bots, bot skill)
+  -> Players (one panel per pad; START joins, stick picks the character,
+  up/down the team in team games, A readies) -> Stage (a grid of the
+  `.arena` maps for the mode) -> match. B backs out of every screen.
+* START during a match opens the pause menu (resume, restart, quit to
+  title); restart and quit ask again. The match pauses while it is up.
+* A few seconds into the intermission the results screen opens: placings,
+  then play again, back to Players (same rules, same pads), or quit.
+* The last rules, seats, teams and stage are kept in the archived
+  `ui_match*` cvars, so the next match starts where the last one left off.
+* Pad 1 is seat 1 and always plays. The shared screens (title, rules,
+  stage, pause, results) answer any pad; each Players panel listens only
+  to its own pad.
 * Binds are per seat by *command name*: `+attack` acts on seat 1, `+2attack`
   on seat 2, `2weapnext` on seat 2 and so on (`Com_LocalPlayerCvarName`).
   `data/wii.cfg` binds `2JOY_*` keys to the `2`-prefixed commands; a bind
   of `2JOY_A` to plain `+moveup` would make pad 2 drive player 1.
-* Pads 2-4: press START on an unused pad to drop in (`IN_CheckDropIn`).
-  Console equivalents: `2dropin`, `3dropin`, `4dropin`, `Ndropout`.
+* Pads 2-4: join on the Players screen with START. During a match, START
+  on an unused pad drops in (`CG_DropInSeat` in the cgame) and the empty
+  quadrant says so. Console equivalents: `2dropin`, `3dropin`, `4dropin`,
+  `Ndropout`.
+* Desktop testing without pads: `ui_padkey <seat> <button>` presses a pad
+  button through the normal key path (menus, drop-in). Bound commands such
+  as START's `togglemenu` are queued behind the rest of a script, so a test
+  script that wants the pause menu runs `togglemenu` itself.
 * Four seats from the start: `set cl_localPlayers 15; map q3dm1` in the
   console (the value is a bitmask, reset to 1 after each connect).
 * Hold LEFT on pad 1 at boot for 240p NTSC, RIGHT for 264p PAL; default is

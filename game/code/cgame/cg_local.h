@@ -718,6 +718,7 @@ typedef struct {
 	int			deferredPlayerLoading;
 	qboolean	loading;			// don't defer players at initial startup
 	qboolean	intermissionStarted;	// don't play voice rewards, because game will end shortly
+	int			resultsMenuTime;		// when the results screen opens; -1 once it has (CG_CheckResultsMenu)
 
 	// there are only one or two snapshot_t that are relevant at a time
 	int			latestSnapshotNum;	// the number of snapshots the client system has received
@@ -1910,6 +1911,7 @@ void CG_DrawInformation( void );
 //
 qboolean CG_DrawOldScoreboard( void );
 const float *CG_HudSeatColor( int seat );
+void CG_DrawJoinViewport( void );
 void CG_DrawTourneyScoreboard( void );
 
 //

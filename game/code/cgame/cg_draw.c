@@ -732,6 +732,39 @@ static void CG_DrawHud( void ) {
 }
 
 /*
+================
+CG_DrawJoinViewport
+
+The spare quarter of the screen when three seats play: tells the free pad
+it can drop in with START (CG_DropInSeat).
+================
+*/
+void CG_DrawJoinViewport( void ) {
+	static const vec4_t back = { 0.05f, 0.06f, 0.1f, 1.0f };
+	const float	*seatColor;
+	vec4_t		pulse;
+	int			seat;
+
+	for ( seat = 1; seat < CG_MaxSplitView() - 1; seat++ ) {
+		if ( cg.localPlayers[seat].playerNum == -1 ) {
+			break;
+		}
+	}
+	seatColor = CG_HudSeatColor( seat );
+
+	CG_SetScreenPlacement( PLACE_STRETCH, PLACE_STRETCH );
+	CG_FillRect( 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, back );
+	CG_PopScreenPlacement();
+
+	CG_SetScreenPlacement( PLACE_CENTER, PLACE_CENTER );
+	CG_FillRect( 200, 150, 240, 8, seatColor );
+	CG_DrawString( 320, 180, va( "P%d", seat + 1 ), UI_CENTER|UI_DROPSHADOW|UI_GIANTFONT, seatColor );
+
+	Vector4Set( pulse, 1, 1, 1, 0.55f + 0.45f * sin( cg.realTime / PULSE_DIVISOR ) );
+	CG_DrawString( 320, 260, "PRESS START TO JOIN", UI_CENTER|UI_DROPSHADOW|UI_BIGFONT, pulse );
+}
+
+/*
 ===========================================================================================
 
   UPPER RIGHT CORNER

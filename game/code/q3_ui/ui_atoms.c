@@ -677,8 +677,12 @@ void UI_SetActiveMenu( uiMenuCommand_t menu ) {
 		trap_Cvar_SetValue( "cl_paused", 1 );
 		UI_InGameMenu();
 		return;
-	case UIMENU_TEAM:
 	case UIMENU_POSTGAME:
+		// the server holds the intermission while the results are up
+		trap_Cvar_SetValue( "cl_paused", 1 );
+		UI_ResultsMenu();
+		return;
+	case UIMENU_TEAM:
 	default:
 		Com_Printf( "UI_SetActiveMenu: unknown enum %d\n", menu );
 	}
@@ -827,51 +831,63 @@ UI_Cache
 void UI_Cache_f( void ) {
 	MainMenu_Cache();
 	InGame_Cache();
-	InSelectPlayer_Cache();
-	ConfirmMenu_Cache();
-	PlayerModel_Cache();
-	PlayerSettings_Cache();
-	Controls_Cache();
-	UI_Joystick_Cache();
-	Demos_Cache();
-	UI_CinematicsMenu_Cache();
-	Preferences_Cache();
-	ServerInfo_Cache();
-	SpecifyServer_Cache();
-	ArenaServers_Cache();
-	StartServer_Cache();
-	ServerOptions_Cache();
-	DriverInfo_Cache();
-	GraphicsOptions_Cache();
-	UI_DisplayOptionsMenu_Cache();
-	UI_SoundOptionsMenu_Cache();
-	UI_NetworkOptionsMenu_Cache();
-	UI_SPLevelMenu_Cache();
-	UI_SPSkillMenu_Cache();
-	UI_SPPostgameMenu_Cache();
-	TeamMain_Cache();
-	UI_AddBots_Cache();
-	UI_RemoveBots_Cache();
-	UI_SetupMenu_Cache();
-	UI_SelectPlayer_Cache();
-//	UI_LoadConfig_Cache();
-//	UI_SaveConfigMenu_Cache();
-	UI_BotSelectMenu_Cache();
-	UI_ModsMenu_Cache();
+}
 
+/*
+=================
+UI_PadKey_f
+
+Presses and releases one pad button, as if it came from that pad:
+"ui_padkey <seat 1-4> <a|b|x|y|z|start|up|down|left|right>". The key goes
+through the normal key path (bindings, menus), which is how the menus are
+tested on a desktop without four pads.
+=================
+*/
+static void UI_PadKey_f( void ) {
+	static const struct {
+		const char	*name;
+		int			key;
+	} buttons[] = {
+		{ "a", K_JOY_A }, { "b", K_JOY_B }, { "x", K_JOY_X }, { "y", K_JOY_Y },
+		{ "z", K_JOY_RIGHTSHOULDER }, { "start", K_JOY_START },
+		{ "up", K_JOY_DPAD_UP }, { "down", K_JOY_DPAD_DOWN },
+		{ "left", K_JOY_DPAD_LEFT }, { "right", K_JOY_DPAD_RIGHT },
+	};
+	char	arg[16];
+	int		seat, i, key;
+
+	if ( trap_Argc() != 3 ) {
+		Com_Printf( "usage: ui_padkey <seat 1-4> <a|b|x|y|z|start|up|down|left|right>\n" );
+		return;
+	}
+
+	trap_Argv( 1, arg, sizeof( arg ) );
+	seat = atoi( arg ) - 1;
+	if ( seat < 0 || seat >= MAX_SPLITVIEW ) {
+		Com_Printf( "ui_padkey: seat must be 1 to %d\n", MAX_SPLITVIEW );
+		return;
+	}
+
+	trap_Argv( 2, arg, sizeof( arg ) );
+	for ( i = 0; i < ARRAY_LEN( buttons ); i++ ) {
+		if ( !Q_stricmp( arg, buttons[i].name ) ) {
+			break;
+		}
+	}
+	if ( i == ARRAY_LEN( buttons ) ) {
+		Com_Printf( "ui_padkey: unknown button %s\n", arg );
+		return;
+	}
+
+	key = buttons[i].key + seat * ( K_FIRST_2JOY - K_FIRST_JOY );
+	CG_DistributeKeyEvent( key, qtrue, trap_Milliseconds(), cg.connState, seat, 0 );
+	CG_DistributeKeyEvent( key, qfalse, trap_Milliseconds(), cg.connState, seat, 0 );
 }
 
 
 consoleCommand_t	ui_commands[] = {
-	{ "iamacheater", UI_SPUnlock_f, 0 },
-	{ "iamamonkey", UI_SPUnlockMedals_f, 0 },
-	{ "levelselect", UI_SPLevelMenu_f, 0 },
-	{ "postgame", UI_SPPostgameMenu_f, CMD_INGAME },
-	{ "spdevmap", UI_SPMap_f, 0 },
-	{ "spmap", UI_SPMap_f, 0 },
 	{ "ui_cache", UI_Cache_f, 0 },
-	{ "ui_cinematics", UI_CinematicsMenu_f, 0 },
-	{ "ui_teamOrders", UI_TeamOrdersMenu_f, CMD_INGAME }
+	{ "ui_padkey", UI_PadKey_f, 0 }
 };
 
 int ui_numCommands = ARRAY_LEN( ui_commands );
@@ -937,13 +953,7 @@ void UI_Refresh( int realtime )
 		{
 			CG_ClearViewport();
 
-			// draw the background
-			if( uis.activemenu->showlogo ) {
-				CG_DrawPic( 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, uis.menuBackShader );
-			}
-			else {
-				CG_DrawPic( 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, uis.menuBackNoLogoShader );
-			}
+			UI_DrawMenuBackground();
 		}
 
 		if (uis.activemenu->draw)
@@ -961,10 +971,7 @@ void UI_Refresh( int realtime )
 		}
 	}
 
-	// draw cursor
-	trap_R_SetColor( NULL );
-	CG_DrawPic( uis.cursorx-16, uis.cursory-16, 32, 32, uis.cursor);
-
+	// the menus are driven by pads only, so there is no mouse cursor
 	if (uis.debug)
 	{
 		// cursor coordinates

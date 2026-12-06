@@ -36,82 +36,6 @@ Suite 120, Rockville, Maryland 20850 USA.
 
 typedef void (*voidfunc_f)(void);
 
-extern vmCvar_t	ui_ffa_fraglimit;
-extern vmCvar_t	ui_ffa_timelimit;
-
-extern vmCvar_t	ui_tourney_fraglimit;
-extern vmCvar_t	ui_tourney_timelimit;
-
-extern vmCvar_t	ui_team_fraglimit;
-extern vmCvar_t	ui_team_timelimit;
-extern vmCvar_t	ui_team_friendly;
-
-extern vmCvar_t	ui_ctf_capturelimit;
-extern vmCvar_t	ui_ctf_timelimit;
-extern vmCvar_t	ui_ctf_friendly;
-
-#ifdef MISSIONPACK
-extern vmCvar_t	ui_1flag_capturelimit;
-extern vmCvar_t	ui_1flag_timelimit;
-extern vmCvar_t	ui_1flag_friendly;
-
-extern vmCvar_t	ui_obelisk_capturelimit;
-extern vmCvar_t	ui_obelisk_timelimit;
-extern vmCvar_t	ui_obelisk_friendly;
-
-extern vmCvar_t	ui_harvester_capturelimit;
-extern vmCvar_t	ui_harvester_timelimit;
-extern vmCvar_t	ui_harvester_friendly;
-#endif
-
-extern vmCvar_t	ui_publicServer;
-
-extern vmCvar_t	ui_arenasFile;
-extern vmCvar_t	ui_botsFile;
-extern vmCvar_t	ui_spScores1;
-extern vmCvar_t	ui_spScores2;
-extern vmCvar_t	ui_spScores3;
-extern vmCvar_t	ui_spScores4;
-extern vmCvar_t	ui_spScores5;
-extern vmCvar_t	ui_spAwards;
-extern vmCvar_t	ui_spVideos;
-extern vmCvar_t	ui_spSkill;
-
-extern vmCvar_t	ui_spSelection;
-
-extern vmCvar_t	ui_browserMaster;
-extern vmCvar_t	ui_browserGame;
-extern vmCvar_t	ui_browserGameType;
-extern vmCvar_t	ui_browserSortKey;
-extern vmCvar_t	ui_browserShowFull;
-extern vmCvar_t	ui_browserShowEmpty;
-extern vmCvar_t	ui_browserShowBots;
-extern vmCvar_t	ui_browserSeparateMasters;
-
-extern vmCvar_t	ui_brassTime;
-extern vmCvar_t	ui_drawCrosshair;
-extern vmCvar_t	ui_drawCrosshairNames;
-extern vmCvar_t	ui_marks;
-
-extern vmCvar_t	ui_server1;
-extern vmCvar_t	ui_server2;
-extern vmCvar_t	ui_server3;
-extern vmCvar_t	ui_server4;
-extern vmCvar_t	ui_server5;
-extern vmCvar_t	ui_server6;
-extern vmCvar_t	ui_server7;
-extern vmCvar_t	ui_server8;
-extern vmCvar_t	ui_server9;
-extern vmCvar_t	ui_server10;
-extern vmCvar_t	ui_server11;
-extern vmCvar_t	ui_server12;
-extern vmCvar_t	ui_server13;
-extern vmCvar_t	ui_server14;
-extern vmCvar_t	ui_server15;
-extern vmCvar_t	ui_server16;
-
-extern vmCvar_t	ui_ioq3;
-
 extern vmCvar_t	ui_menuFont;
 extern vmCvar_t	ui_menuFontProp;
 extern vmCvar_t	ui_menuFontBanner;
@@ -312,10 +236,6 @@ extern vec4_t		text_banner_color;
 extern vec4_t		text_big_color;
 extern vec4_t		text_small_title_color;
 
-extern char	*ui_medalNames[];
-extern char	*ui_medalPicNames[];
-extern char	*ui_medalSounds[];
-
 //
 // ui_mfield.c
 //
@@ -328,13 +248,9 @@ extern sfxHandle_t	MenuField_Key( menufield_s* m, int* key );
 //
 extern void MainMenu_Cache( void );
 extern void UI_MainMenu(void);
+extern void UI_TitleMenu( void );
 extern void UI_RegisterCvars( void );
 extern void UI_UpdateCvars( void );
-
-//
-// ui_credits.c
-//
-extern void UI_CreditMenu( void );
 
 //
 // ui_ingame.c
@@ -343,193 +259,77 @@ extern void InGame_Cache( void );
 extern void UI_InGameMenu(void);
 
 //
-// ui_ingame_selectplayer.c
-//
-extern void InSelectPlayer_Cache( void );
-extern void InSelectPlayerMenu( void (*playerfunc)(int), const char *banner, qboolean disableMissingPlayers );
-
-//
-// ui_confirm.c
-//
-extern void ConfirmMenu_Cache( void );
-extern void UI_ConfirmMenu( const char *question, void (*draw)( void ), void (*action)( qboolean result ) );
-extern void UI_ConfirmMenu_Style( const char *question, int style, void (*draw)( void ), void (*action)( qboolean result ) );
-extern void UI_Message( const char **lines );
-
-//
-// ui_setup.c
-//
-extern void UI_SetupMenu_Cache( void );
-extern void UI_SetupMenu(void);
-
-//
-// ui_team.c
-//
-extern void UI_TeamMainMenu( int localPlayerNum );
-extern void TeamMain_Cache( void );
-
-//
 // ui_connect.c
 //
 extern void UI_DrawConnectScreen( qboolean overlay );
 
 //
-// ui_selectplayer.c
+// ui_match.c: settings shared by the setup screens, pad input, common look
 //
-extern void UI_SelectPlayerMenu( void (*playerfunc)(int), const char *banner );
-extern void UI_SelectPlayer_Cache( void );
+#define UI_MAX_BOTS			3		// game VM heap budget on the Wii, see docs/BUILD_WII.md
+#define UI_MAX_CHARACTERS	64
 
-//
-// ui_controls2.c
-//
-extern void UI_ControlsMenu( int localPlayerNum );
-extern void Controls_Cache( void );
-extern qboolean Controls_WantsBindKeys( void );
+typedef enum {
+	UI_MODE_FFA,
+	UI_MODE_TEAM,
+	UI_NUM_MODES
+} uiMatchMode_t;
 
-//
-// ui_joystick.c
-//
-void UI_JoystickMenu( int localPlayerNum );
-void UI_Joystick_Cache( void );
-
-//
-// ui_demo2.c
-//
-extern void UI_DemosMenu( void );
-extern void Demos_Cache( void );
-
-//
-// ui_cinematics.c
-//
-extern void UI_CinematicsMenu( void );
-extern void UI_CinematicsMenu_f( void );
-extern void UI_CinematicsMenu_Cache( void );
-
-//
-// ui_mods.c
-//
-extern void UI_ModsMenu( void );
-extern void UI_ModsMenu_Cache( void );
-
-//
-// ui_playermodel.c
-//
-extern void UI_PlayerModelMenu( int localPlayerNum );
-extern void PlayerModel_Cache( void );
-
-//
-// ui_playersettings.c
-//
-extern void UI_PlayerSettingsMenu( int localPlayerNum );
-extern void PlayerSettings_Cache( void );
-
-//
-// ui_preferences.c
-//
-extern void UI_PreferencesMenu( void );
-extern void Preferences_Cache( void );
-
-//
-// ui_specifyserver.c
-//
-extern void UI_SpecifyServerMenu( void );
-extern void SpecifyServer_Cache( void );
-
-//
-// ui_servers2.c
-//
-#define MAX_FAVORITESERVERS 16
-
-extern void UI_ArenaServersMenu( void );
-extern void ArenaServers_Cache( void );
-
-//
-// ui_startserver.c
-//
-extern void UI_StartServerMenu( qboolean multiplayer );
-extern void StartServer_Cache( void );
-extern void ServerOptions_Cache( void );
-extern void UI_BotSelectMenu( char *bot );
-extern void UI_BotSelectMenu_Cache( void );
-
-//
-// ui_serverinfo.c
-//
-extern void UI_ServerInfoMenu( void );
-extern void ServerInfo_Cache( void );
-
-//
-// ui_video.c
-//
-extern void UI_GraphicsOptionsMenu( void );
-extern void GraphicsOptions_Cache( void );
-extern void DriverInfo_Cache( void );
-
-//
-// ui_players.c
-//
+typedef enum {
+	PAD_NONE,
+	PAD_UP,
+	PAD_DOWN,
+	PAD_LEFT,
+	PAD_RIGHT,
+	PAD_ACCEPT,		// A, enter
+	PAD_BACK,		// B, escape
+	PAD_START		// START, space
+} padAction_t;
 
 typedef struct {
-	// model info
-	qhandle_t		legsModel;
-	lerpFrame_t		legs;
+	int		mode;						// uiMatchMode_t
+	int		fraglimit;
+	int		timelimit;					// minutes
+	int		bots;
+	int		botSkill;					// 1 to 5
+	int		joined;						// seat bits; seat 1 always plays
+	int		character[MAX_SPLITVIEW];	// index into the character list
+	int		team[MAX_SPLITVIEW];		// TEAM_RED or TEAM_BLUE
+	char	map[MAX_QPATH];
+} uiMatch_t;
 
-	qhandle_t		torsoModel;
-	lerpFrame_t		torso;
+extern uiMatch_t	uiMatch;
 
-	qhandle_t		headModel;
+extern const vec4_t	uiColorText;
+extern const vec4_t	uiColorDim;
+extern const vec4_t	uiColorFocus;
+extern const vec4_t	uiColorPanel;
 
-	cgSkin_t		modelSkin;
+padAction_t	UI_PadAction( int key, int *seat );
+void		UI_MatchLoad( void );
+void		UI_MatchSave( void );
+int			UI_NumCharacters( void );
+const char	*UI_CharacterName( int index );
+qhandle_t	UI_CharacterIcon( int index );
+qboolean	UI_ArenaHasMode( const char *arenaInfo, int mode );
+void		UI_StartMatch( void );
+void		UI_ReturnToSetup( void );
 
-	animation_t		animations[MAX_ANIMATIONS];
+void		UI_DrawMenuBackground( void );
+void		UI_DrawMenuTitle( const char *title );
+void		UI_DrawHints( const char *hints );
+void		UI_DrawPanel( float x, float y, float w, float h, const float *border );
+void		UI_DrawFocusBar( float x, float y, float w, float h );
+void		UI_DrawBigString( int x, int y, const char *str, float scale, int style, const float *color );
+void		UI_DimScreen( float alpha );
 
-	qboolean		fixedlegs;		// true if legs yaw is always the same as torso yaw
-	qboolean		fixedtorso;		// true if torso never changes yaw
-
-	qhandle_t		weaponModel;
-	qhandle_t		barrelModel;
-	qhandle_t		flashModel;
-	vec3_t			flashDlightColor;
-	int				muzzleFlashTime;
-
-	vec3_t			color1;
-	byte			c1RGBA[4];
-
-	// currently in use drawing parms
-	vec3_t			viewAngles;
-	vec3_t			moveAngles;
-	weapon_t		currentWeapon;
-	int				legsAnim;
-	int				torsoAnim;
-
-	// animation vars
-	weapon_t		weapon;
-	weapon_t		lastWeapon;
-	weapon_t		pendingWeapon;
-	int				weaponTimer;
-	int				pendingLegsAnim;
-	int				torsoAnimationTimer;
-
-	int				pendingTorsoAnim;
-	int				legsAnimationTimer;
-
-	qboolean		chat;
-	qboolean		newModel;
-
-	qboolean		barrelSpinning;
-	float			barrelAngle;
-	int				barrelTime;
-
-	int				realWeapon;
-
-	int				localPlayerNum;
-} uiPlayerInfo_t;
-
-void UI_DrawPlayer( float x, float y, float w, float h, uiPlayerInfo_t *pi, int time );
-void UI_PlayerInfo_SetModel( uiPlayerInfo_t *pi, const char *model, const char *headmodel, char *teamName );
-void UI_PlayerInfo_SetInfo( uiPlayerInfo_t *pi, int localPlayerNum, int legsAnim, int torsoAnim, vec3_t viewAngles, vec3_t moveAngles, weapon_t weaponNum, qboolean chat );
-void UI_PlayerInfo_UpdateColor( uiPlayerInfo_t *pi );
-qboolean UI_RegisterPlayerModelname( uiPlayerInfo_t *pi, const char *modelSkinName, const char *headModelSkinName, const char *teamName );
+//
+// ui_rules.c, ui_playerselect.c, ui_stage.c, ui_results.c
+//
+void UI_RulesMenu( void );
+void UI_PlayerSelectMenu( void );
+void UI_StageMenu( void );
+void UI_ResultsMenu( void );
 
 //
 // ui_atoms.c
@@ -545,13 +345,12 @@ typedef struct {
 	qboolean			debug;
 	qhandle_t			whiteShader;
 	qhandle_t			menuBackShader;
-	qhandle_t			menuBackNoLogoShader;
+	qhandle_t			menuBackground;		// optional art, "menu/background"
 	fontInfo_t			smallFont;
 	fontInfo_t			textFont;
 	fontInfo_t			fontProp;
 	fontInfo_t			fontPropGlow;
 	fontInfo_t			fontPropB;
-	qhandle_t			cursor;
 	qhandle_t			rb_on;
 	qhandle_t			rb_off;
 	qboolean			demoversion;
@@ -584,115 +383,15 @@ extern qboolean		m_entersound;
 extern uiStatic_t	uis;
 
 //
-// ui_spLevel.c
-//
-void UI_SPLevelMenu_Cache( void );
-void UI_SPLevelMenu( void );
-void UI_SPLevelMenu_f( void );
-void UI_SPLevelMenu_ReInit( void );
-
-//
-// ui_spArena.c
-//
-void UI_SPArena_Start( const char *arenaInfo );
-void UI_SPMap_f( void );
-
-//
-// ui_spPostgame.c
-//
-void UI_SPPostgameMenu_Cache( void );
-void UI_SPPostgameMenu_f( void );
-
-//
-// ui_spSkill.c
-//
-void UI_SPSkillMenu( const char *arenaInfo );
-void UI_SPSkillMenu_Cache( void );
-
-//
-// ui_addbots.c
-//
-void UI_AddBots_Cache( void );
-void UI_AddBotsMenu( void );
-
-//
-// ui_removebots.c
-//
-void UI_RemoveBots_Cache( void );
-void UI_RemoveBotsMenu( void );
-
-//
-// ui_teamorders.c
-//
-extern void UI_TeamOrdersMenu( void );
-extern void UI_TeamOrdersMenu_f( void );
-extern void UI_TeamOrdersMenu_Cache( void );
-
-//
-// ui_loadconfig.c
-//
-void UI_LoadConfig_Cache( void );
-void UI_LoadConfigMenu( void );
-
-//
-// ui_saveconfig.c
-//
-void UI_SaveConfigMenu_Cache( void );
-void UI_SaveConfigMenu( void );
-
-//
-// ui_display.c
-//
-void UI_DisplayOptionsMenu_Cache( void );
-void UI_DisplayOptionsMenu( void );
-
-//
-// ui_sound.c
-//
-void UI_SoundOptionsMenu_Cache( void );
-void UI_SoundOptionsMenu( void );
-
-//
-// ui_network.c
-//
-void UI_NetworkOptionsMenu_Cache( void );
-void UI_NetworkOptionsMenu( void );
-
-//
 // ui_gameinfo.c
 //
-typedef enum {
-	AWARD_ACCURACY,
-	AWARD_IMPRESSIVE,
-	AWARD_EXCELLENT,
-	AWARD_GAUNTLET,
-	AWARD_FRAGS,
-	AWARD_PERFECT
-} awardType_t;
-
 const char *UI_GetArenaInfoByNumber( int num );
 const char *UI_GetArenaInfoByMap( const char *map );
-const char *UI_GetSpecialArenaInfo( const char *tag );
 int UI_GetNumArenas( void );
-int UI_GetNumSPArenas( void );
-int UI_GetNumSPTiers( void );
 
 char *UI_GetBotInfoByNumber( int num );
 char *UI_GetBotInfoByName( const char *name );
 int UI_GetNumBots( void );
-
-void UI_GetBestScore( int level, int *score, int *skill );
-void UI_SetBestScore( int level, int score );
-int UI_TierCompleted( int levelWon );
-qboolean UI_ShowTierVideo( int tier );
-qboolean UI_CanShowTierVideo( int tier );
-int  UI_GetCurrentGame( void );
-void UI_NewGame( void );
-void UI_LogAwardData( int award, int data );
-int UI_GetAwardLevel( int award );
-
-void UI_SPUnlock_f( void );
-void UI_SPUnlockMedals_f( void );
 
 void UI_InitGameinfo( void );
 
