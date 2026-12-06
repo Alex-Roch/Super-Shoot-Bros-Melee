@@ -179,11 +179,18 @@ finds it in `/mingw64/bin` from any MSYS2 shell):
    Card File Size" to the same size, or write to a new file and point "SD
    Card Path" at it. Tick "Insert SD Card".
 
-2. **Sync folder.** `--dolphin` stages into
-   `<Dolphin user dir>/Load/WiiSDSync` (`<card root>` is ignored); with
-   Config > Wii > "Automatically Sync with Folder" enabled and "SD Card
-   File Size" set to Auto, Dolphin rebuilds `WiiSD.raw` from that folder
-   at every boot and writes changes back on shutdown:
+2. **Sync folder.** `--dolphin` stages into the folder named in Config >
+   Wii > SD Card Settings > "SD Sync Folder" (`<card root>` is ignored).
+   It finds Dolphin's user folder the way Dolphin does: on Windows the
+   registry, then `Documents\Dolphin Emulator` if it exists (older
+   installs), then `AppData\Roaming\Dolphin Emulator`; set
+   `DOLPHIN_USER_DIR` for a portable Dolphin. It prints the folder and
+   warns when Dolphin.ini has folder sync off, which is Dolphin's default:
+   then games boot the old `WiiSD.raw` and never see the new files. With
+   "Insert SD Card" and "Automatically Sync with Folder" ticked and "SD
+   Card File Size" at Auto, starting a game rebuilds `WiiSD.raw` from the
+   folder and stopping it writes the image back over the folder, so stage
+   only while no game is running:
 
    ```
    tools/wii/stage_card.sh . /c/Games/Quake3/baseq3 --debug --dolphin

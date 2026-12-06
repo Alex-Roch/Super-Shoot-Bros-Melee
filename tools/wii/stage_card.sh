@@ -20,10 +20,12 @@
 #                          then a staging directory that is created if needed.
 #                          A missing image is created with --image-size.
 #   --image-size SIZE      size for a newly created image (default 2G)
-#   --dolphin              stage into Dolphin's SD sync folder
-#                          (Load/WiiSDSync under the Dolphin user directory);
-#                          <card root> is ignored. Needs no mtools: enable
-#                          Config > Wii > "Automatically Sync with Folder".
+#   --dolphin              stage into the SD sync folder your Dolphin uses
+#                          (found the way Dolphin finds its user folder, and
+#                          read from its Dolphin.ini); <card root> is ignored.
+#                          Needs no mtools: enable Config > Wii > SD Card
+#                          Settings > "Automatically Sync with Folder". For a
+#                          portable Dolphin set DOLPHIN_USER_DIR=<its User dir>.
 #   --clean                delete apps/newgame and the data directory from the
 #                          card (or image) first, so nothing from an earlier
 #                          staging is left behind
@@ -72,16 +74,68 @@ while [ $# -gt 0 ]; do
 	esac
 done
 
-# Dolphin: "Config > Wii > SD Card > Automatically Sync with Folder" mirrors
-# this directory into WiiSD.raw on every boot (and back on shutdown).
+# Dolphin: with "Config > Wii > SD Card Settings > Automatically Sync with
+# Folder" ticked, starting a game copies the sync folder into Dolphin's SD
+# image and stopping it copies the image back over the folder. Unticked (the
+# default), games see the image as it is. The user folder is looked up in
+# Dolphin's own order (Source/Core/UICommon/UICommon.cpp, SetUserDirectory),
+# and the sync folder and switches are read from its Dolphin.ini.
+unixpath() { cygpath -u "$1" 2>/dev/null || printf '%s\n' "$1"; }
+DOLPHIN_NOTES=""
 if [ $DOLPHIN = 1 ]; then
-	if [ -n "${APPDATA:-}" ]; then
-		CARD=$(cygpath -u "$APPDATA" 2>/dev/null || echo "$APPDATA")/"Dolphin Emulator/Load/WiiSDSync"
-	elif [ -d "$HOME/Library/Application Support/Dolphin" ]; then
-		CARD="$HOME/Library/Application Support/Dolphin/Load/WiiSDSync"
+	DUSER=${DOLPHIN_USER_DIR:-${DOLPHIN_EMU_USERPATH:-}}
+	DCONFIG=""
+	if [ -n "$DUSER" ]; then
+		DUSER=$(unixpath "$DUSER")
+	elif [ -n "${APPDATA:-}" ]; then
+		# Windows: the registry's UserConfigPath (Dolphin writes it when it
+		# picks AppData), then Documents\Dolphin Emulator, then AppData
+		REGPATH=$(MSYS2_ARG_CONV_EXCL='*' reg query 'HKCU\Software\Dolphin Emulator' /v UserConfigPath 2>/dev/null \
+			| tr -d '\r' | sed -n 's/^ *UserConfigPath  *REG_[A-Z_]*  *//p' || true)
+		DOCS=$(cygpath -O 2>/dev/null || true)
+		if [ -n "$REGPATH" ]; then
+			DUSER=$(unixpath "$REGPATH")
+		elif [ -n "$DOCS" ] && [ -d "$DOCS/Dolphin Emulator" ]; then
+			DUSER="$DOCS/Dolphin Emulator"
+		else
+			DUSER="$(unixpath "$APPDATA")/Dolphin Emulator"
+		fi
+	elif [ "$(uname)" = Darwin ]; then
+		DUSER="$HOME/Library/Application Support/Dolphin"
+	elif [ -d "$HOME/.dolphin-emu" ]; then
+		DUSER="$HOME/.dolphin-emu"
 	else
-		CARD="$HOME/.local/share/dolphin-emu/Load/WiiSDSync"
+		DUSER="${XDG_DATA_HOME:-$HOME/.local/share}/dolphin-emu"
+		DCONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/dolphin-emu"
 	fi
+	DUSER=${DUSER%/}
+	DINI="${DCONFIG:-$DUSER/Config}/Dolphin.ini"
+	# keys are unique across Dolphin.ini's sections; the file has CRLFs on Windows
+	dini() { tr -d '\r' < "$DINI" | sed -n "s/^$1 *= *//p" | tail -1; }
+	CARD="$DUSER/Load/WiiSDSync"
+	if [ -f "$DINI" ]; then
+		SYNCDIR=$(dini WiiSDCardSyncFolder)
+		[ -z "$SYNCDIR" ] || CARD=$(unixpath "$SYNCDIR")
+		CARD=${CARD%/}
+		case $(dini WiiSDCardEnableFolderSync) in
+			[Tt]rue) ;;
+			*) DOLPHIN_NOTES="${DOLPHIN_NOTES}
+FOLDER SYNC IS OFF in this Dolphin, so games boot its old SD image and never
+see what was just staged: tick Config > Wii > SD Card Settings > 'Automatically
+Sync with Folder' (and 'Insert SD Card'), then start the game.";;
+		esac
+		case $(dini WiiSDCard) in
+			[Ff]alse) DOLPHIN_NOTES="${DOLPHIN_NOTES}
+'Insert SD Card' is off: tick it in Config > Wii > SD Card Settings.";;
+		esac
+	else
+		DOLPHIN_NOTES="${DOLPHIN_NOTES}
+No Dolphin.ini at $DINI, so this may not be the folder your Dolphin
+uses. Check Config > Wii > SD Card Settings > 'SD Sync Folder' and pass that
+folder as <card root> without --dolphin."
+	fi
+	echo "Dolphin user folder: $DUSER"
+	echo "Dolphin SD sync folder: $CARD"
 	mkdir -p "$CARD"
 fi
 if [ -n "$IMAGE" ]; then
@@ -265,8 +319,11 @@ fi
 
 if [ $DOLPHIN = 1 ]; then
 	echo
-	echo "Dolphin copies this folder into its SD card only with Config > Wii > SD Card >"
-	echo "'Automatically Sync with Folder' ticked; otherwise it boots its old WiiSD.raw."
+	echo "Staged into Dolphin's SD sync folder: $CARD"
+	echo "Boot engine/build-wii/boot.dol (or apps/newgame/boot.dol there) with File > Open."
+	echo "Stage only while no game runs in Dolphin: stopping a game copies its SD image"
+	echo "back over this folder."
+	[ -z "$DOLPHIN_NOTES" ] || printf '\n%s\n' "${DOLPHIN_NOTES#?}"
 fi
 echo
 echo "The title screen should show: ${STAMP#NEWGAME }"
